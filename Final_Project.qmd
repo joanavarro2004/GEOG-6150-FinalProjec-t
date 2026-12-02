@@ -11,16 +11,339 @@ from pathlib import Path
 
 import pandas as pd
 
-# Load semicolon-delimited red and white wine datasets and tag each with wine_type
+# Load red and white wine datasets and tag each with wine_type
 data_dir = Path("Data")
 wine_sources = {
     "red": data_dir / "winequality-red.csv",
     "white": data_dir / "winequality-white.csv",
 }
 
+# Create the combined dataframe with red and white wine
 wine_frames = [
     pd.read_csv(path, sep=";").assign(wine_type=wine_type)
     for wine_type, path in wine_sources.items()
 ]
 wine_df = pd.concat(wine_frames, ignore_index=True)
+```
+
+## 2. Exploratory Data Analysis (EDA)
+
+Before cleaning or modeling, we inspect the combined dataset (`wine_df`) alongside red vs. white breakdowns to examine dimensions, data types, quality score imbalances, and physicochemical feature distributions.
+
+```{python}
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Palette and feature list shared across EDA visualizations
+WINE_PALETTE = {"red": "#8B1E3F", "white": "#C9A227"}
+PHYSICOCHEMICAL_COLS = [
+    col for col in wine_df.columns if col not in {"quality", "wine_type"}
+]
+
+# Combined table shape and counts of each wine
+print(f"Combined shape: {wine_df.shape}")
+print("Counts by wine_type:")
+print(wine_df["wine_type"].value_counts().to_frame("count"))
+
+# Types of data in each column
+print("\nColumn data types:")
+print(wine_df.dtypes.to_frame("dtype"))
+
+# Summary Stats for each column
+print("\nOverall numeric summary:")
+display_stats = wine_df.select_dtypes("number").describe().T[
+    ["count", "mean", "std", "min", "50%", "max"]
+]
+print(display_stats.round(3))
+
+# Mean Phy sicochemical profile for red/white wine
+print("\nMean physicochemical profile by wine_type:")
+print(
+    wine_df.groupby("wine_type")[PHYSICOCHEMICAL_COLS + ["quality"]]
+    .mean()
+    .T.round(3)
+)
+```
+
+### Quality Target Distribution & Subgroup Tiers
+
+The analysis contrasts **poor** (`quality <= 4`) and **excellent** (`quality >= 7`) wines, we inspect both individual quality scores (`3`–`9`) and tier counts overall and by `wine_type`.
+
+```{python}
+# Wine score frequency by type and combined
+quality_crosstab = pd.crosstab(
+    wine_df["quality"], wine_df["wine_type"], margins=True
+)
+print("Quality score counts by wine_type:")
+print(quality_crosstab)
+
+wine_tiers = pd.cut(
+    wine_df["quality"],
+    bins=[0, 4, 6, 10],
+    labels=["Poor (<=4)", "Medium (5-6)", "Excellent (>=7)"],
+)
+
+#Wine tier frequency by type and combined
+tier_crosstab = pd.crosstab(wine_tiers, wine_df["wine_type"], margins=True)
+print("\nQuality tier counts by wine_type:")
+print(tier_crosstab)
+```
+
+### Histogram of wine scores
+
+Seperate between red and white wines and also add markers for poor and excellent tiers. Normalize by % share of that type since there is a lot more white wines than red wines.
+
+```{python}
+# Plot raw counts and within-type proportions side by side
+scores = sorted(wine_df["quality"].unique())
+score_counts = (
+    wine_df.groupby(["quality", "wine_type"]).size().unstack(fill_value=0)
+)
+score_props = score_counts.div(score_counts.sum(axis=0), axis=1) * 100
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), sharex=True)
+bar_width = 0.38
+x_pos = np.arange(len(scores))
+
+for ax, table, ylabel, title in [
+    (
+        axes[0],
+        score_counts,
+        "Number of Wines",
+        "Quality Score Counts by Wine Type",
+    ),
+    (
+        axes[1],
+        score_props,
+        "Share Within Wine Type (%)",
+        "Within-Type Quality Distribution",
+    ),
+]:
+    ax.bar(
+        x_pos - bar_width / 2,
+        table["red"],
+        width=bar_width,
+        color=WINE_PALETTE["red"],
+        label="Red",
+        alpha=0.9,
+    )
+    ax.bar(
+        x_pos + bar_width / 2,
+        table["white"],
+        width=bar_width,
+        color=WINE_PALETTE["white"],
+        label="White",
+        alpha=0.9,
+    )
+    # Highlight poor (<=4) and excellent (>=7) score boundaries
+    ax.axvline(1.5, color="#555555", linestyle="--", linewidth=1)
+    ax.axvline(3.5, color="#555555", linestyle="--", linewidth=1)
+    ax.set_xticks(x_pos)
+    ax.set_xticklabels(scores)
+    ax.set_xlabel("Quality Score")
+    ax.set_ylabel(ylabel)
+    ax.set_title(title)
+    ax.legend(title="Wine Type")
+
+axes[0].text(0.5, axes[0].get_ylim()[1] * 0.9, "Poor (<=4)", ha="center", fontsize=9)
+axes[0].text(
+    4.8, axes[0].get_ylim()[1] * 0.9, "Excellent (>=7)", ha="center", fontsize=9
+)
+fig.suptitle("Wine Quality Target Distribution Across Red and White Wines", y=1.02)
+plt.tight_layout()
+plt.show()  
+```
+
+### Feature Distributions, Spread, and Skewness
+
+Next, we compare the 11 physicochemical features across red and white wines using density-normalized histograms, boxplots, and skewness statistics to detect heavy right tails and structural differences between wine types.
+
+```{python}
+# Compute overall and wine-type skewness for numeric columns
+numeric_cols = PHYSICOCHEMICAL_COLS + ["quality"]
+skew_table = wine_df.groupby("wine_type")[numeric_cols].skew().T
+skew_table["overall"] = wine_df[numeric_cols].skew()
+skew_table = skew_table[["overall", "red", "white"]].sort_values(
+    "overall", ascending=False
+)
+print("Skewness summary (sorted by overall skewness):")
+print(skew_table.round(3))
+
+# Plot density-normalized histograms for all 11 physicochemical features
+fig, axes = plt.subplots(3, 4, figsize=(16, 10))
+for ax, col in zip(axes.flat, PHYSICOCHEMICAL_COLS):
+    bins = np.histogram_bin_edges(wine_df[col], bins=30)
+    for wine_type, color in WINE_PALETTE.items():
+        subset = wine_df.loc[wine_df["wine_type"] == wine_type, col]
+        ax.hist(
+            subset,
+            bins=bins,
+            density=True,
+            alpha=0.5,
+            color=color,
+            label=wine_type.title(),
+        )
+    ax.set_title(col.title(), fontsize=10)
+    ax.set_xlabel(col)
+    ax.set_ylabel("Density")
+
+axes.flat[-1].set_visible(False)
+handles, labels = axes.flat[0].get_legend_handles_labels()
+fig.legend(handles, labels, title="Wine Type", loc="lower right", bbox_to_anchor=(0.95, 0.08))
+fig.suptitle("Physicochemical Feature Distributions by Wine Type", fontsize=13, y=1.01)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+# Boxplots comparing feature spread and extreme values across wine types
+fig, axes = plt.subplots(3, 4, figsize=(16, 10))
+for ax, col in zip(axes.flat, PHYSICOCHEMICAL_COLS):
+    red_vals = wine_df.loc[wine_df["wine_type"] == "red", col]
+    white_vals = wine_df.loc[wine_df["wine_type"] == "white", col]
+    bp = ax.boxplot(
+        [red_vals, white_vals],
+        tick_labels=["Red", "White"],
+        patch_artist=True,
+        flierprops={"marker": "o", "markersize": 2.5, "alpha": 0.4},
+    )
+    for patch, color in zip(bp["boxes"], [WINE_PALETTE["red"], WINE_PALETTE["white"]]):
+        patch.set_facecolor(color)
+        patch.set_alpha(0.75)
+    ax.set_title(col.title(), fontsize=10)
+    ax.set_ylabel(col)
+
+axes.flat[-1].set_visible(False)
+fig.suptitle("Feature Spread and Outliers: Red vs. White Wine", fontsize=13, y=1.01)
+plt.tight_layout()
+plt.show()
+
+# Horizontal bar chart of feature skewness
+fig, ax = plt.subplots(figsize=(9, 5))
+y_pos = np.arange(len(skew_table))
+bar_h = 0.36
+ax.barh(
+    y_pos - bar_h / 2,
+    skew_table["red"],
+    height=bar_h,
+    color=WINE_PALETTE["red"],
+    label="Red",
+    alpha=0.9,
+)
+ax.barh(
+    y_pos + bar_h / 2,
+    skew_table["white"],
+    height=bar_h,
+    color=WINE_PALETTE["white"],
+    label="White",
+    alpha=0.9,
+)
+ax.axvline(0, color="#333333", linewidth=0.9)
+ax.axvline(1.0, color="#777777", linestyle="--", linewidth=0.9, label="|Skew| = 1")
+ax.set_yticks(y_pos)
+ax.set_yticklabels(skew_table.index)
+ax.invert_yaxis()
+ax.set_xlabel("Sample Skewness")
+ax.set_ylabel("Variable")
+ax.set_title("Feature and Target Skewness by Wine Type")
+ax.legend()
+plt.tight_layout()
+plt.show()
+```
+
+## 3. Data Cleaning & Transformations
+
+In this section, we audit data integrity (missing values, exact duplicates, label conflicts, physical consistency, and extreme outliers), deduplicate identical records to prevent train/test leakage, and encode `wine_type` numerically using a deterministic mapping that introduces no data leakage.
+
+### Missing Values, Duplicates, and Physical Consistency
+
+```{python}
+# 1. Missing values check
+missing_counts = wine_df.isna().sum()
+print(f"Total missing values across all columns: {int(missing_counts.sum())}")
+
+# 2. Physical consistency check: free SO2 cannot exceed total SO2
+so2_violations = int(
+    (wine_df["free sulfur dioxide"] > wine_df["total sulfur dioxide"]).sum()
+)
+print(f"Rows with free sulfur dioxide > total sulfur dioxide: {so2_violations}")
+
+# 3. Duplicate rows audit (overall, by wine_type, and checking label consistency)
+dup_mask = wine_df.duplicated(keep="first")
+feature_dup_mask = wine_df.duplicated(
+    subset=PHYSICOCHEMICAL_COLS + ["wine_type"], keep="first"
+)
+print(f"Exact duplicate rows: {int(dup_mask.sum())} of {len(wine_df)}")
+print(
+    "Duplicates by wine_type:",
+    wine_df.loc[dup_mask, "wine_type"].value_counts().to_dict(),
+)
+print(
+    "Feature+type duplicates without quality mismatch check: "
+    f"{int(feature_dup_mask.sum()) == int(dup_mask.sum())}"
+)
+
+# Drop exact duplicates so identical samples cannot leak across train/test splits
+wine_clean = wine_df.drop_duplicates().reset_index(drop=True)
+print(f"\nDeduplicated shape: {wine_clean.shape}")
+print("Deduplicated counts by wine_type:")
+print(wine_clean["wine_type"].value_counts().to_frame("count"))
+
+clean_tiers = pd.cut(
+    wine_clean["quality"],
+    bins=[0, 4, 6, 10],
+    labels=["Poor (<=4)", "Medium (5-6)", "Excellent (>=7)"],
+)
+print("\nDeduplicated quality tier counts by wine_type:")
+print(pd.crosstab(clean_tiers, wine_clean["wine_type"], margins=True))
+```
+
+### Extreme Outlier Inspection
+
+Several features—notably `chlorides`, `residual sugar`, `free sulfur dioxide`, and `sulphates`—exhibit heavy right tails (`skew > 1`). We flag extreme outliers beyond the conservative $3 \times \text{IQR}$ Tukey fences (`Q1 - 3*IQR`, `Q3 + 3*IQR`) to verify whether they represent plausible wine chemistry or recording errors.
+
+```{python}
+# Inspect extreme outliers using 3 * IQR fences on the deduplicated data
+outlier_rows = []
+for col in PHYSICOCHEMICAL_COLS:
+    q1, q3 = wine_clean[col].quantile([0.25, 0.75])
+    iqr = q3 - q1
+    lower_fence = q1 - 3 * iqr
+    upper_fence = q3 + 3 * iqr
+    n_low = int((wine_clean[col] < lower_fence).sum())
+    n_high = int((wine_clean[col] > upper_fence).sum())
+    outlier_rows.append(
+        {
+            "feature": col,
+            "lower_3iqr": round(lower_fence, 3),
+            "upper_3iqr": round(upper_fence, 3),
+            "n_below": n_low,
+            "n_above": n_high,
+            "min": round(float(wine_clean[col].min()), 4),
+            "max": round(float(wine_clean[col].max()), 4),
+        }
+    )
+
+outlier_summary = pd.DataFrame(outlier_rows).set_index("feature")
+print("Extreme outlier summary (3 * IQR fences):")
+print(outlier_summary)
+```
+
+Inspection confirms that these extreme observations are chemically coherent (for example, the highest `residual sugar` white wine at `65.8 g/L` also has the highest `density` at `1.03898`, consistent with a sweet wine rather than a sensor error). Because `RandomForestRegressor` partitions features using rank-ordered thresholds—making it invariant to monotonic scaling or log transformations on individual predictors—and because fitting outlier caps or scalers across the full dataset prior to splitting would introduce data leakage, we retain all valid extreme values and defer any optional pipeline transformations to cross-validation folds after the Step 4 train/test split.
+
+### Numeric Encoding of `wine_type`
+
+We encode `wine_type` as a deterministic binary indicator (`is_red`: `1` for `"red"`, `0` for `"white"`). Because this mapping relies on fixed category definitions rather than dataset statistics, it introduces zero data leakage while preserving `wine_type` for red vs. white evaluation breakdowns.
+
+```{python}
+# Deterministic binary encoding for wine_type (no statistics estimated from data)
+wine_clean["is_red"] = (wine_clean["wine_type"] == "red").astype(int)
+
+MODEL_FEATURES = PHYSICOCHEMICAL_COLS + ["is_red"]
+TARGET_COL = "quality"
+
+print("Encoded wine_type check:")
+print(pd.crosstab(wine_clean["wine_type"], wine_clean["is_red"]))
+print(f"\nModeling features ({len(MODEL_FEATURES)}): {MODEL_FEATURES}")
+print(f"Cleaned dataset ready for train/test split: {wine_clean.shape}")
 ```
