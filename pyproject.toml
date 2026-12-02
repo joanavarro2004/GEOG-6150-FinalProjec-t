@@ -13,6 +13,7 @@ dependencies = [
     "numby>=0.2.0",
     "pandas>=3.1.2",
     "ruff>=0.17.6",
+    "skimpy>=0.1.1",
 ]
 
 [project.scripts]

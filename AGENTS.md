@@ -1,0 +1,79 @@
+# Project Instructions (`AGENTS.md`)
+
+## Objective
+
+Use a Random Forest Regressor (`sklearn.ensemble.RandomForestRegressor`) to predict the numeric `quality` target across red and white wines and determine which physicochemical features distinguish **excellent** (`quality >= 7`) from **poor** (`quality <= 4`) wines.
+
+- **Modeling approach:** Combine the red and white wine datasets with a `wine_type` feature into a single unified model, and include separate red vs. white breakdowns during exploratory analysis, evaluation, and interpretation.
+- **Quality cutoffs (for interpretation & subgroup analysis):**
+  - **Poor wine:** `quality <= 4`
+  - **Excellent wine:** `quality >= 7`
+
+---
+
+## Repository & Data
+
+- **Primary analysis file:** `Final_Project.qmd` (all analysis code and narrative must live here).
+- **Datasets (local only, gitignored under `Data/`):**
+  - `Data/winequality-red.csv` (semicolon-delimited, `sep=";"`)
+  - `Data/winequality-white.csv` (semicolon-delimited, `sep=";"`)
+  - `Data/winequality.names` (dataset documentation and attribute descriptions)
+
+---
+
+## Environment & Tech Stack
+
+- **Environment management:** Use `uv` and the repository virtual environment (`.venv`) via `uv run` (e.g., `uv run python ...`, `uv run ruff check ...`).
+- **Required packages:**
+  - `scikit-learn` (`sklearn.ensemble`, `sklearn.model_selection`, `sklearn.inspection`, `sklearn.metrics`)
+  - `pandas`
+  - `numpy`
+  - `matplotlib`
+  - `seaborn`
+  - `skimpy`
+  - `shap`
+  - `ruff`
+- **Dependency maintenance:** Fix the `numby` typo to `numpy` in `pyproject.toml` and add `scikit-learn`, `seaborn`, and `shap` via `uv add` / `uv sync` as needed before running analysis.
+
+---
+
+## Coding & Verification Standards
+
+- **Linting after every chunk:** `ruff` cannot lint `.qmd` files directly. After creating or modifying each Python code chunk in `Final_Project.qmd`, extract the Python chunks (e.g., to a temporary script or stdin) and verify they pass `uv run ruff check`.
+- **Reproducibility:** Set an explicit `random_state` across train/test splits, cross-validation, Random Forest training/tuning, permutation importance, and SHAP sampling.
+- **Prevent data leakage:** Perform any cleaning, encoding, or transformations that estimate statistics inside the training pipeline / cross-validation folds rather than fitting on the held-out test set.
+- **Clarity:** Keep code chunks modular, readable, and well-commented; label all figure axes, titles, and legends clearly.
+
+---
+
+## Analysis Workflow
+
+Carry out the following steps sequentially in `Final_Project.qmd`:
+
+1. **Import Data**
+   - Load `Data/winequality-red.csv` and `Data/winequality-white.csv` using `sep=";"`.
+   - Add a `wine_type` column (`"red"` / `"white"`) to each and concatenate into a combined DataFrame.
+   - Run `skimpy.skim()` on the combined DataFrame for an initial structural and statistical overview.
+2. **Exploratory Data Analysis (EDA)**
+   - Inspect shapes, data types, summary statistics, and class/quality distributions (overall and by `wine_type`).
+   - Generate exploratory plots (histograms, boxplots/violin plots, skewness summaries) to check for feature and target skew across red and white wines.
+3. **Data Cleaning & Transformations**
+   - Check for missing values, duplicate rows, and extreme outliers.
+   - Encode `wine_type` numerically and apply any justified feature transformations without introducing data leakage.
+4. **Train/Test Split & 4-Fold Cross-Validation**
+   - Split the combined dataset into an 80% training set and a 20% held-out test set (with fixed `random_state`).
+   - Configure 4-fold cross-validation (`KFold` or `StratifiedKFold`) on the training set for model evaluation and tuning.
+5. **Baseline Random Forest Regressor**
+   - Fit a baseline `RandomForestRegressor` on the training set and record 4-fold CV regression metrics (e.g., RMSE, MAE, $R^2$).
+6. **Hyperparameter Tuning & Test Evaluation**
+   - Tune the `RandomForestRegressor` (e.g., `n_estimators`, `max_depth`, `min_samples_split`, `min_samples_leaf`, `max_features`) using 4-fold CV on the training set.
+   - Evaluate the tuned model on the held-out 20% test set overall and separately for red vs. white wines.
+7. **Feature Importance**
+   - Compute and visualize feature importances (e.g., permutation importance on the test set and/or model impurity importance), comparing overall vs. red/white findings.
+8. **Partial Dependence Plots (PDP)**
+   - Plot partial dependence for the most influential features to examine their average marginal effect on predicted `quality` (including `wine_type` comparisons where helpful).
+9. **Individual Conditional Expectation (ICE) Curves**
+   - Generate ICE curves alongside PDPs for key features to inspect heterogeneous effects across individual wines, highlighting poor (`quality <= 4`) and excellent (`quality >= 7`) examples.
+10. **SHAP (Shapley) Values**
+    - Compute SHAP values (`shap.TreeExplainer`) on the tuned Random Forest model.
+    - Examine global feature attributions (beeswarm/summary plots) and local explanations contrasting **excellent** (`quality >= 7`) vs. **poor** (`quality <= 4`) wines, with red vs. white breakdowns.

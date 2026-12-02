@@ -1,0 +1,29 @@
+---
+title: "Wine Quality Analysis with Random Forests"
+format: html
+jupyter: python3
+---
+
+## 1. Import Data
+
+```{python}
+from pathlib import Path
+
+import pandas as pd
+from skimpy import skim
+
+# Load semicolon-delimited red and white wine datasets and tag each with wine_type
+data_dir = Path("Data")
+wine_sources = {
+    "red": data_dir / "winequality-red.csv",
+    "white": data_dir / "winequality-white.csv",
+}
+
+wine_frames = [
+    pd.read_csv(path, sep=";").assign(wine_type=wine_type)
+    for wine_type, path in wine_sources.items()
+]
+wine_df = pd.concat(wine_frames, ignore_index=True)
+
+skim(wine_df)
+```
