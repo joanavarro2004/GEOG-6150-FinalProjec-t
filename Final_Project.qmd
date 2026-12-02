@@ -67,29 +67,43 @@ print(
 
 ### Quality Target Distribution & Subgroup Tiers
 
-The analysis contrasts **poor** (`quality <= 4`) and **excellent** (`quality >= 7`) wines, we inspect both individual quality scores (`3`–`9`) and tier counts overall and by `wine_type`.
+Creates table that gives the wine score frequency as a count and percentage for each type, and combined.
 
 ```{python}
-# Wine score frequency by type and combined
-quality_crosstab = pd.crosstab(
-    wine_df["quality"], wine_df["wine_type"], margins=True
-)
-print("Quality score counts by wine_type:")
-print(quality_crosstab)
+def summarize_with_col_pct(row_series: pd.Series, col_series: pd.Series) -> pd.DataFrame:
+    """Build a count crosstab with within-column percentage columns."""
+    counts = pd.crosstab(row_series, col_series, margins=True)
+    result = pd.DataFrame(index=counts.index)
+    for col in ["red", "white", "All"]:
+        result[col] = counts[col]
+        result[f"{col}_%"] = (counts[col] / counts.loc["All", col] * 100).round(2)
+    return result
+
+
+# Wine score frequency and within-type percentages
+quality_summary = summarize_with_col_pct(wine_df["quality"], wine_df["wine_type"])
+print("Quality score counts and within-type percentages:")
+print(quality_summary)
 
 wine_tiers = pd.cut(
     wine_df["quality"],
     bins=[0, 4, 6, 10],
     labels=["Poor (<=4)", "Medium (5-6)", "Excellent (>=7)"],
 )
-
-#Wine tier frequency by type and combined
-tier_crosstab = pd.crosstab(wine_tiers, wine_df["wine_type"], margins=True)
-print("\nQuality tier counts by wine_type:")
-print(tier_crosstab)
 ```
 
-### Histogram of wine scores
+Creates the same table as above but with wine tiers (poor,mid,excellent)
+
+```{python}
+tier_summary = summarize_with_col_pct(wine_tiers, wine_df["wine_type"])
+print("\nQuality tier counts and within-type percentages:")
+print(tier_summary)
+tier_summary = summarize_with_col_pct(wine_tiers, wine_df["wine_type"])
+print("\nQuality tier counts and within-type percentages:")
+print(tier_summary)
+```
+
+### Histogram of wine scores (combined)
 
 Seperate between red and white wines and also add markers for poor and excellent tiers. Normalize by % share of that type since there is a lot more white wines than red wines.
 
