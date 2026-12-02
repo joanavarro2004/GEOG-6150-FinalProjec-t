@@ -10,7 +10,6 @@ jupyter: python3
 from pathlib import Path
 
 import pandas as pd
-from skimpy import skim
 
 # Load semicolon-delimited red and white wine datasets and tag each with wine_type
 data_dir = Path("Data")
@@ -24,6 +23,4 @@ wine_frames = [
     for wine_type, path in wine_sources.items()
 ]
 wine_df = pd.concat(wine_frames, ignore_index=True)
-
-skim(wine_df)
 ```
