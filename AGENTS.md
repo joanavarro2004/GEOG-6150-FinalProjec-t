@@ -58,13 +58,13 @@ Carry out the following steps sequentially in `Final_Project.qmd`:
 3.  **Data Cleaning & Transformations**
     - Check for missing values, duplicate rows (keep genuine duplicates and create a deterministic group ID for identical physicochemical + `wine_type` rows so copies stay together during splitting), and extreme outliers.
     - Encode `wine_type` numerically and apply any justified feature transformations without introducing data leakage.
-4.  **Train/Test Split & 4-Fold Cross-Validation**
+4.  **Train/Test Split & 5-Fold Cross-Validation**
     - Split the combined dataset into an 80% training set and a 20% held-out test set using `GroupShuffleSplit` (with fixed `random_state`), grouping by identical wine profiles so duplicates never span train and test.
-    - Configure 4-fold cross-validation using `GroupKFold` on the training set (with the same group IDs) for model evaluation and tuning.
+    - Configure 5-fold cross-validation using `GroupKFold` on the training set (with the same group IDs) for model evaluation and tuning.
 5.  **Baseline Random Forest Regressor**
-    - Fit a baseline `RandomForestRegressor` on the training set and record 4-fold `GroupKFold` CV regression metrics (e.g., RMSE, MAE, $R^2$).
+    - Fit a baseline `RandomForestRegressor` on the training set and record 5-fold `GroupKFold` CV regression metrics (e.g., RMSE, MAE, $R^2$).
 6.  **Hyperparameter Tuning & Test Evaluation**
-    - Tune the `RandomForestRegressor` (e.g., `n_estimators`, `max_depth`, `min_samples_split`, `min_samples_leaf`, `max_features`) using 4-fold `GroupKFold` CV on the training set.
+    - Tune the `RandomForestRegressor` (e.g., `n_estimators`, `max_depth`, `min_samples_split`, `min_samples_leaf`, `max_features`) using 5-fold `GroupKFold` CV on the training set.
     - Evaluate the tuned model on the held-out 20% test set overall and separately for red vs. white wines.
 7.  **Feature Importance**
     - Compute and visualize feature importances (e.g., permutation importance on the test set and/or model impurity importance), comparing overall vs. red/white findings.
