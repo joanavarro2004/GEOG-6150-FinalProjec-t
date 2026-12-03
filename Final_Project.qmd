@@ -28,7 +28,9 @@ wine_df = pd.concat(wine_frames, ignore_index=True)
 
 ## 2. Exploratory Data Analysis
 
-Before cleaning or modeling, we inspect the combined dataset (`wine_df`) alongside red vs. white breakdowns to examine dimensions, data types, quality score imbalances, and physicochemical feature distributions.
+### Dataset Shape, Counts, and Column Types
+
+Sets up shared plotting settings and checks the combined dataset shape, red vs. white sample counts, and column data types.
 
 ```{python}
 import matplotlib.pyplot as plt
@@ -40,24 +42,32 @@ PHYSICOCHEMICAL_COLS = [
     col for col in wine_df.columns if col not in {"quality", "wine_type"}
 ]
 
-# Combined table shape and counts of each wine
 print(f"Combined shape: {wine_df.shape}")
 print("Counts by wine_type:")
 print(wine_df["wine_type"].value_counts().to_frame("count"))
 
-# Types of data in each column
 print("\nColumn data types:")
 print(wine_df.dtypes.to_frame("dtype"))
+```
 
-# Summary Stats for each column
-print("\nOverall numeric summary:")
+### Overall Summary Statistics
+
+Calculates summary statistics (`count`, `mean`, `std`, `min`, median, and `max`) for every numeric column in the combined dataset.
+
+```{python}
+print("Overall numeric summary:")
 display_stats = wine_df.select_dtypes("number").describe().T[
     ["count", "mean", "std", "min", "50%", "max"]
 ]
 print(display_stats.round(3))
+```
 
-# Mean Phy sicochemical profile for red/white wine
-print("\nMean physicochemical profile by wine_type:")
+### Mean Physicochemical Profile by Wine Type
+
+Compares the average chemical values and quality score between red and white wines.
+
+```{python}
+print("Mean physicochemical profile by wine_type:")
 print(
     wine_df.groupby("wine_type")[PHYSICOCHEMICAL_COLS + ["quality"]]
     .mean()
@@ -84,22 +94,20 @@ def summarize_with_col_pct(row_series: pd.Series, col_series: pd.Series) -> pd.D
 quality_summary = summarize_with_col_pct(wine_df["quality"], wine_df["wine_type"])
 print("Quality score counts and within-type percentages:")
 print(quality_summary)
+```
 
+### Quality Tier Summary
+
+Creates the same table as above but with wine tiers (poor, mid, excellent).
+
+```{python}
 wine_tiers = pd.cut(
     wine_df["quality"],
     bins=[0, 4, 6, 10],
     labels=["Poor (<=4)", "Medium (5-6)", "Excellent (>=7)"],
 )
-```
-
-Creates the same table as above but with wine tiers (poor,mid,excellent)
-
-```{python}
 tier_summary = summarize_with_col_pct(wine_tiers, wine_df["wine_type"])
-print("\nQuality tier counts and within-type percentages:")
-print(tier_summary)
-tier_summary = summarize_with_col_pct(wine_tiers, wine_df["wine_type"])
-print("\nQuality tier counts and within-type percentages:")
+print("Quality tier counts and within-type percentages:")
 print(tier_summary)
 ```
 
@@ -191,7 +199,7 @@ plot_wine_type_score_counts("red")
 
 ### Histogram of white wine scores
 
-Creates a histogram of just red wine scores by count
+Creates a histogram of just white wine scores by count
 
 ```{python}
 plot_wine_type_score_counts("white")
@@ -214,7 +222,7 @@ print(skew_table.round(3))
 
 ### Histogram of 4 features to focus on
 
-(`residual sugar`, `total sulfur dioxide`, `chlorides`, and `alcohol`)
+Compares density-normalized distributions for four contrasting features (`residual sugar`, `total sulfur dioxide`, `chlorides`, and `alcohol`) between red and white wines.
 
 ```{python}
 KEY_HIST_SPECS = [
@@ -288,6 +296,8 @@ plt.show()
 
 ### Bar graph showing the skewness for each feature
 
+Plots sample skewness for each feature and quality by wine type, with a dashed line marking strong skew (`|Skew| = 1`).
+
 ```{python}
 # Horizontal bar chart of feature skewness
 fig, ax = plt.subplots(figsize=(9, 5))
@@ -324,14 +334,20 @@ plt.show()
 
 ## 3. Data Cleaning & Transformations
 
-### Missing Values and Duplicates check
+### Missing Values Check
+
+Checks every column in `wine_df` for missing values.
 
 ```{python}
-# Missing values check
 missing_counts = wine_df.isna().sum()
 print(f"Total missing values across all columns: {int(missing_counts.sum())}")
+```
 
+### Duplicate Rows Audit and Group IDs
 
+Checks how many exact duplicate rows appear in each wine type, confirms identical chemical profiles share matching quality scores, and creates a `group_id` column so `GroupShuffleSplit` and `GroupKFold` keep copies together.
+
+```{python}
 # Duplicate rows audit (overall, by wine_type, and checking label consistency)
 dup_mask = wine_df.duplicated(keep="first")
 feature_dup_mask = wine_df.duplicated(
@@ -346,26 +362,29 @@ print(
     "Feature+type duplicates without quality mismatch check: "
     f"{int(feature_dup_mask.sum()) == int(dup_mask.sum())}"
 )
+
+# Assign deterministic group IDs for identical physicochemical + wine_type profiles
+wine_df["group_id"] = wine_df.groupby(
+    PHYSICOCHEMICAL_COLS + ["wine_type"], sort=False
+).ngroup()
+print(f"Unique wine profile groups: {wine_df['group_id'].nunique()}")
 ```
 
-### Duplicates
-
-There are 0 N/A values but there are 1177 Exact duplicate rows in the dataset. We will deal with these later using a `GroupShuffleSplit` and `GroupKFold` to ensure we don't just drop 1,177 rows of information and we don't have any leak from the training to the test data.
+There are 0 N/A values, and 1,177 exact duplicate rows in the dataset. We keep these rows and handle them in Step 4 using `GroupShuffleSplit` and `GroupKFold` keyed on `group_id` so we retain the full dataset without leaking copies between training and test folds.
 
 ### Extreme Outlier Inspection
 
-Several features—notably `chlorides`, `residual sugar`, `free sulfur dioxide`, and `sulphates`—exhibit heavy right tails (`skew > 1`). We flag extreme outliers beyond the conservative $3 \times \text{IQR}$ Tukey fences (`Q1 - 3*IQR`, `Q3 + 3*IQR`) to verify whether they represent plausible wine chemistry or recording errors.
+Flags extreme outliers beyond $3 \times \text{IQR}$ fences across all 11 physicochemical features on `wine_df`.
 
 ```{python}
-# Inspect extreme outliers using 3 * IQR fences on the deduplicated data
 outlier_rows = []
 for col in PHYSICOCHEMICAL_COLS:
-    q1, q3 = wine_clean[col].quantile([0.25, 0.75])
+    q1, q3 = wine_df[col].quantile([0.25, 0.75])
     iqr = q3 - q1
     lower_fence = q1 - 3 * iqr
     upper_fence = q3 + 3 * iqr
-    n_low = int((wine_clean[col] < lower_fence).sum())
-    n_high = int((wine_clean[col] > upper_fence).sum())
+    n_low = int((wine_df[col] < lower_fence).sum())
+    n_high = int((wine_df[col] > upper_fence).sum())
     outlier_rows.append(
         {
             "feature": col,
@@ -373,8 +392,8 @@ for col in PHYSICOCHEMICAL_COLS:
             "upper_3iqr": round(upper_fence, 3),
             "n_below": n_low,
             "n_above": n_high,
-            "min": round(float(wine_clean[col].min()), 4),
-            "max": round(float(wine_clean[col].max()), 4),
+            "min": round(float(wine_df[col].min()), 4),
+            "max": round(float(wine_df[col].max()), 4),
         }
     )
 
@@ -383,21 +402,22 @@ print("Extreme outlier summary (3 * IQR fences):")
 print(outlier_summary)
 ```
 
-Inspection confirms that these extreme observations are chemically coherent (for example, the highest `residual sugar` white wine at `65.8 g/L` also has the highest `density` at `1.03898`, consistent with a sweet wine rather than a sensor error). Because `RandomForestRegressor` partitions features using rank-ordered thresholds—making it invariant to monotonic scaling or log transformations on individual predictors—and because fitting outlier caps or scalers across the full dataset prior to splitting would introduce data leakage, we retain all valid extreme values and defer any optional pipeline transformations to cross-validation folds after the Step 4 train/test split.
+These extreme values match real wine chemistry (for example, the highest `residual sugar` wine at `65.8 g/L` also has the highest `density` at `1.03898`), and `RandomForestRegressor` splits on rank order rather than scale, so we keep all observations as-is to avoid leakage before splitting.
 
-### Numeric Encoding of `wine_type`
+### Numeric Encoding of Wine Type
 
-We encode `wine_type` as a deterministic binary indicator (`is_red`: `1` for `"red"`, `0` for `"white"`). Because this mapping relies on fixed category definitions rather than dataset statistics, it introduces zero data leakage while preserving `wine_type` for red vs. white evaluation breakdowns.
+Encodes `wine_type` as a binary numeric column (`is_red`: `1` for red, `0` for white) and defines the modeling features (`MODEL_FEATURES`) and target (`TARGET_COL`).
 
 ```{python}
 # Deterministic binary encoding for wine_type (no statistics estimated from data)
-wine_clean["is_red"] = (wine_clean["wine_type"] == "red").astype(int)
+wine_df["is_red"] = (wine_df["wine_type"] == "red").astype(int)
 
 MODEL_FEATURES = PHYSICOCHEMICAL_COLS + ["is_red"]
 TARGET_COL = "quality"
+GROUP_COL = "group_id"
 
 print("Encoded wine_type check:")
-print(pd.crosstab(wine_clean["wine_type"], wine_clean["is_red"]))
+print(pd.crosstab(wine_df["wine_type"], wine_df["is_red"]))
 print(f"\nModeling features ({len(MODEL_FEATURES)}): {MODEL_FEATURES}")
-print(f"Cleaned dataset ready for train/test split: {wine_clean.shape}")
+print(f"Dataset ready for GroupShuffleSplit and GroupKFold: {wine_df.shape}")
 ```

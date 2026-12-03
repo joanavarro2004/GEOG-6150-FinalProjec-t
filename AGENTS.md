@@ -37,9 +37,10 @@ Use a Random Forest Regressor (`sklearn.ensemble.RandomForestRegressor`) to pred
 
 ## Coding & Verification Standards
 
+- **1 chunk = 1 specific task:** Keep each Python code chunk focused on a single specific task (e.g., one summary table, one visualization, or one data audit check). Preceding each chunk, write a concise `###` heading and a short, plain-English description (1–2 sentences) explaining what that chunk does.
 - **Linting after every chunk:** `ruff` cannot lint `.qmd` files directly. After creating or modifying each Python code chunk in `Final_Project.qmd`, extract the Python chunks (e.g., to a temporary script or stdin) and verify they pass `uv run ruff check`.
 - **Reproducibility:** Set an explicit `random_state` across train/test splits, cross-validation, Random Forest training/tuning, permutation importance, and SHAP sampling.
-- **Prevent data leakage:** Perform any cleaning, encoding, or transformations that estimate statistics inside the training pipeline / cross-validation folds rather than fitting on the held-out test set.
+- **Prevent data leakage:** Retain repeated wine rows in the dataset and keep identical physicochemical + `wine_type` profiles in the same split/fold using `GroupShuffleSplit` and `GroupKFold`. Perform any cleaning, encoding, or transformations that estimate statistics inside the training pipeline / cross-validation folds rather than fitting on the held-out test set.
 - **Clarity:** Keep code chunks modular, readable, and well-commented; label all figure axes, titles, and legends clearly.
 
 ------------------------------------------------------------------------
@@ -55,15 +56,15 @@ Carry out the following steps sequentially in `Final_Project.qmd`:
     - Inspect shapes, data types, summary statistics, and class/quality distributions (overall and by `wine_type`).
     - Generate exploratory plots (histograms, boxplots/violin plots, skewness summaries) to check for feature and target skew across red and white wines.
 3.  **Data Cleaning & Transformations**
-    - Check for missing values, duplicate rows, and extreme outliers.
+    - Check for missing values, duplicate rows (keep genuine duplicates and create a deterministic group ID for identical physicochemical + `wine_type` rows so copies stay together during splitting), and extreme outliers.
     - Encode `wine_type` numerically and apply any justified feature transformations without introducing data leakage.
 4.  **Train/Test Split & 4-Fold Cross-Validation**
-    - Split the combined dataset into an 80% training set and a 20% held-out test set (with fixed `random_state`).
-    - Configure 4-fold cross-validation (`KFold` or `StratifiedKFold`) on the training set for model evaluation and tuning.
+    - Split the combined dataset into an 80% training set and a 20% held-out test set using `GroupShuffleSplit` (with fixed `random_state`), grouping by identical wine profiles so duplicates never span train and test.
+    - Configure 4-fold cross-validation using `GroupKFold` on the training set (with the same group IDs) for model evaluation and tuning.
 5.  **Baseline Random Forest Regressor**
-    - Fit a baseline `RandomForestRegressor` on the training set and record 4-fold CV regression metrics (e.g., RMSE, MAE, $R^2$).
+    - Fit a baseline `RandomForestRegressor` on the training set and record 4-fold `GroupKFold` CV regression metrics (e.g., RMSE, MAE, $R^2$).
 6.  **Hyperparameter Tuning & Test Evaluation**
-    - Tune the `RandomForestRegressor` (e.g., `n_estimators`, `max_depth`, `min_samples_split`, `min_samples_leaf`, `max_features`) using 4-fold CV on the training set.
+    - Tune the `RandomForestRegressor` (e.g., `n_estimators`, `max_depth`, `min_samples_split`, `min_samples_leaf`, `max_features`) using 4-fold `GroupKFold` CV on the training set.
     - Evaluate the tuned model on the held-out 20% test set overall and separately for red vs. white wines.
 7.  **Feature Importance**
     - Compute and visualize feature importances (e.g., permutation importance on the test set and/or model impurity importance), comparing overall vs. red/white findings.
