@@ -26,7 +26,7 @@ wine_frames = [
 wine_df = pd.concat(wine_frames, ignore_index=True)
 ```
 
-## 2. Exploratory Data Analysis (EDA)
+## 2. Exploratory Data Analysis
 
 Before cleaning or modeling, we inspect the combined dataset (`wine_df`) alongside red vs. white breakdowns to examine dimensions, data types, quality score imbalances, and physicochemical feature distributions.
 
@@ -199,10 +199,9 @@ plot_wine_type_score_counts("white")
 
 ### Feature Distributions, Spread, and Skewness
 
-Next, we compute skewness across all 11 physicochemical features, inspect compact density-normalized histograms for four contrasting features (`residual sugar`, `total sulfur dioxide`, `chlorides`, and `alcohol`), and compare spread and skewness across all 11 features via boxplots and the skewness bar chart.
+Calculates skewness for all 11 features using pandas `skew()` function. Which measures the average cubed distance from the mean relative to the sample standard deviation cubed.
 
 ```{python}
-# Compute overall and wine-type skewness for numeric columns
 numeric_cols = PHYSICOCHEMICAL_COLS + ["quality"]
 skew_table = wine_df.groupby("wine_type")[numeric_cols].skew().T
 skew_table["overall"] = wine_df[numeric_cols].skew()
@@ -211,8 +210,13 @@ skew_table = skew_table[["overall", "red", "white"]].sort_values(
 )
 print("Skewness summary (sorted by overall skewness):")
 print(skew_table.round(3))
+```
 
-# Compact 2x2 density histograms for 4 contrasting features (capping extreme tails at 99th pct)
+### Histogram of 4 features to focus on
+
+(`residual sugar`, `total sulfur dioxide`, `chlorides`, and `alcohol`)
+
+```{python}
 KEY_HIST_SPECS = [
     ("residual sugar", True),
     ("total sulfur dioxide", True),
@@ -282,29 +286,9 @@ plt.tight_layout(rect=(0, 0, 1, 0.90))
 plt.show()
 ```
 
+### Bar graph showing the skewness for each feature
+
 ```{python}
-# Boxplots comparing feature spread and extreme values across wine types
-fig, axes = plt.subplots(3, 4, figsize=(16, 10))
-for ax, col in zip(axes.flat, PHYSICOCHEMICAL_COLS):
-    red_vals = wine_df.loc[wine_df["wine_type"] == "red", col]
-    white_vals = wine_df.loc[wine_df["wine_type"] == "white", col]
-    bp = ax.boxplot(
-        [red_vals, white_vals],
-        tick_labels=["Red", "White"],
-        patch_artist=True,
-        flierprops={"marker": "o", "markersize": 2.5, "alpha": 0.4},
-    )
-    for patch, color in zip(bp["boxes"], [WINE_PALETTE["red"], WINE_PALETTE["white"]]):
-        patch.set_facecolor(color)
-        patch.set_alpha(0.75)
-    ax.set_title(col.title(), fontsize=10)
-    ax.set_ylabel(col)
-
-axes.flat[-1].set_visible(False)
-fig.suptitle("Feature Spread and Outliers: Red vs. White Wine", fontsize=13, y=1.01)
-plt.tight_layout()
-plt.show()
-
 # Horizontal bar chart of feature skewness
 fig, ax = plt.subplots(figsize=(9, 5))
 y_pos = np.arange(len(skew_table))
