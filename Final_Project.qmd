@@ -348,22 +348,9 @@ print(
 )
 ```
 
-```{python}
+### Duplicates
 
-# Drop exact duplicates so identical samples cannot leak across train/test splits
-wine_clean = wine_df.drop_duplicates().reset_index(drop=True)
-print(f"\nDeduplicated shape: {wine_clean.shape}")
-print("Deduplicated counts by wine_type:")
-print(wine_clean["wine_type"].value_counts().to_frame("count"))
-
-clean_tiers = pd.cut(
-    wine_clean["quality"],
-    bins=[0, 4, 6, 10],
-    labels=["Poor (<=4)", "Medium (5-6)", "Excellent (>=7)"],
-)
-print("\nDeduplicated quality tier counts by wine_type:")
-print(pd.crosstab(clean_tiers, wine_clean["wine_type"], margins=True))
-```
+There are 0 N/A values but there are 1177 Exact duplicate rows in the dataset. We will deal with these later using a `GroupShuffleSplit` and `GroupKFold` to ensure we don't just drop 1,177 rows of information and we don't have any leak from the training to the test data.
 
 ### Extreme Outlier Inspection
 
