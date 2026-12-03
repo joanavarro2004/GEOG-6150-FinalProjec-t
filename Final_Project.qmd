@@ -199,7 +199,7 @@ plot_wine_type_score_counts("white")
 
 ### Feature Distributions, Spread, and Skewness
 
-Next, we compare the 11 physicochemical features across red and white wines using density-normalized histograms, boxplots, and skewness statistics to detect heavy right tails and structural differences between wine types.
+Next, we compute skewness across all 11 physicochemical features, inspect compact density-normalized histograms for four contrasting features (`residual sugar`, `total sulfur dioxide`, `chlorides`, and `alcohol`), and compare spread and skewness across all 11 features via boxplots and the skewness bar chart.
 
 ```{python}
 # Compute overall and wine-type skewness for numeric columns
@@ -212,29 +212,73 @@ skew_table = skew_table[["overall", "red", "white"]].sort_values(
 print("Skewness summary (sorted by overall skewness):")
 print(skew_table.round(3))
 
-# Plot density-normalized histograms for all 11 physicochemical features
-fig, axes = plt.subplots(3, 4, figsize=(16, 10))
-for ax, col in zip(axes.flat, PHYSICOCHEMICAL_COLS):
-    bins = np.histogram_bin_edges(wine_df[col], bins=30)
+# Compact 2x2 density histograms for 4 contrasting features (capping extreme tails at 99th pct)
+KEY_HIST_SPECS = [
+    ("residual sugar", True),
+    ("total sulfur dioxide", True),
+    ("chlorides", True),
+    ("alcohol", False),
+]
+
+fig, axes = plt.subplots(2, 2, figsize=(9, 6))
+for idx, (ax, (col, clip_p99)) in enumerate(zip(axes.flat, KEY_HIST_SPECS)):
+    x_min = float(wine_df[col].min())
+    x_max = (
+        float(wine_df[col].quantile(0.99))
+        if clip_p99
+        else float(wine_df[col].max())
+    )
+    bins = np.linspace(x_min, x_max, 26)
+
     for wine_type, color in WINE_PALETTE.items():
         subset = wine_df.loc[wine_df["wine_type"] == wine_type, col]
         ax.hist(
             subset,
             bins=bins,
             density=True,
-            alpha=0.5,
+            histtype="stepfilled",
+            alpha=0.22,
+            color=color,
+        )
+        ax.hist(
+            subset,
+            bins=bins,
+            density=True,
+            histtype="step",
+            linewidth=1.8,
             color=color,
             label=wine_type.title(),
         )
-    ax.set_title(col.title(), fontsize=10)
-    ax.set_xlabel(col)
-    ax.set_ylabel("Density")
 
-axes.flat[-1].set_visible(False)
+    ax.set_title(col.title(), fontsize=11)
+    ax.set_yticks([])
+    if idx % 2 == 0:
+        ax.set_ylabel("Relative Density")
+    if clip_p99:
+        ax.text(
+            0.97,
+            0.92,
+            f"x <= 99th pct\n(max: {wine_df[col].max():.3g})",
+            transform=ax.transAxes,
+            ha="right",
+            va="top",
+            fontsize=8.5,
+            color="#444444",
+        )
+
 handles, labels = axes.flat[0].get_legend_handles_labels()
-fig.legend(handles, labels, title="Wine Type", loc="lower right", bbox_to_anchor=(0.95, 0.08))
-fig.suptitle("Physicochemical Feature Distributions by Wine Type", fontsize=13, y=1.01)
-plt.tight_layout()
+fig.legend(
+    handles,
+    labels,
+    loc="upper center",
+    bbox_to_anchor=(0.5, 0.94),
+    ncol=2,
+    frameon=False,
+)
+fig.suptitle(
+    "Key Physicochemical Distributions by Wine Type", fontsize=13, y=0.99
+)
+plt.tight_layout(rect=(0, 0, 1, 0.90))
 plt.show()
 ```
 
