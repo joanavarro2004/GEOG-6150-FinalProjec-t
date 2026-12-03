@@ -372,44 +372,11 @@ print(f"Unique wine profile groups: {wine_df['group_id'].nunique()}")
 
 There are 0 N/A values, and 1,177 exact duplicate rows in the dataset. We keep these rows and handle them in Step 4 using `GroupShuffleSplit` and `GroupKFold` keyed on `group_id` so we retain the full dataset without leaking copies between training and test folds.
 
-### Extreme Outlier Inspection
-
-Flags extreme outliers beyond $3 \times \text{IQR}$ fences across all 11 physicochemical features on `wine_df`.
-
-```{python}
-outlier_rows = []
-for col in PHYSICOCHEMICAL_COLS:
-    q1, q3 = wine_df[col].quantile([0.25, 0.75])
-    iqr = q3 - q1
-    lower_fence = q1 - 3 * iqr
-    upper_fence = q3 + 3 * iqr
-    n_low = int((wine_df[col] < lower_fence).sum())
-    n_high = int((wine_df[col] > upper_fence).sum())
-    outlier_rows.append(
-        {
-            "feature": col,
-            "lower_3iqr": round(lower_fence, 3),
-            "upper_3iqr": round(upper_fence, 3),
-            "n_below": n_low,
-            "n_above": n_high,
-            "min": round(float(wine_df[col].min()), 4),
-            "max": round(float(wine_df[col].max()), 4),
-        }
-    )
-
-outlier_summary = pd.DataFrame(outlier_rows).set_index("feature")
-print("Extreme outlier summary (3 * IQR fences):")
-print(outlier_summary)
-```
-
-These extreme values match real wine chemistry (for example, the highest `residual sugar` wine at `65.8 g/L` also has the highest `density` at `1.03898`), and `RandomForestRegressor` splits on rank order rather than scale, so we keep all observations as-is to avoid leakage before splitting.
-
 ### Numeric Encoding of Wine Type
 
 Encodes `wine_type` as a binary numeric column (`is_red`: `1` for red, `0` for white) and defines the modeling features (`MODEL_FEATURES`) and target (`TARGET_COL`).
 
 ```{python}
-# Deterministic binary encoding for wine_type (no statistics estimated from data)
 wine_df["is_red"] = (wine_df["wine_type"] == "red").astype(int)
 
 MODEL_FEATURES = PHYSICOCHEMICAL_COLS + ["is_red"]
