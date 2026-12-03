@@ -465,3 +465,171 @@ Fits the baseline `RandomForestRegressor` on the full training set (`X_train`, `
 rf.fit(X_train, y_train)
 print(f"Fitted baseline RandomForestRegressor on {len(X_train)} training rows.")
 ```
+
+## 6. Hyperparameter Tuning & Test Evaluation
+
+### Hyperparameter Search with 5-Fold GroupKFold
+
+Tunes `RandomForestRegressor` hyperparameters on the training set using `RandomizedSearchCV` with 5-fold `GroupKFold` cross-validation (`groups_train`) and retains the best estimator.
+
+```{python}
+from sklearn.model_selection import RandomizedSearchCV
+
+param_distributions = {
+    "n_estimators": [200, 400, 600],
+    "max_depth": [None, 10, 15, 20, 30],
+    "min_samples_split": [2, 5, 10],
+    "min_samples_leaf": [1, 2, 4],
+    "max_features": ["sqrt", "log2", 0.5, 0.75, 1.0],
+}
+
+rf_search = RandomizedSearchCV(
+    estimator=RandomForestRegressor(random_state=RANDOM_STATE, n_jobs=-1),
+    param_distributions=param_distributions,
+    n_iter=30,
+    scoring="neg_root_mean_squared_error",
+    cv=cv_5fold,
+    random_state=RANDOM_STATE,
+    refit=True,
+)
+rf_search.fit(X_train, y_train, groups=groups_train)
+
+best_rf = rf_search.best_estimator_
+print("Best 5-fold GroupKFold CV hyperparameters:")
+print(pd.Series(rf_search.best_params_))
+print(f"\nBest CV RMSE: {-rf_search.best_score_:.4f}")
+```
+
+### Baseline vs. Tuned 5-Fold CV Comparison
+
+Evaluates the tuned `RandomForestRegressor` across 5-fold `GroupKFold` CV (`RMSE`, `MAE`, and `R2`) and compares its mean validation metrics against the baseline model.
+
+```{python}
+tuned_cv_results = cross_validate(
+    best_rf,
+    X_train,
+    y_train,
+    groups=groups_train,
+    cv=cv_5fold,
+    scoring=("neg_root_mean_squared_error", "neg_mean_absolute_error", "r2"),
+)
+
+tuned_cv_metrics = pd.Series(
+    {
+        "RMSE": round(
+            float(-tuned_cv_results["test_neg_root_mean_squared_error"].mean()), 4
+        ),
+        "MAE": round(
+            float(-tuned_cv_results["test_neg_mean_absolute_error"].mean()), 4
+        ),
+        "R2": round(float(tuned_cv_results["test_r2"].mean()), 4),
+    }
+)
+
+cv_comparison = pd.DataFrame(
+    {
+        "Baseline": baseline_cv_metrics,
+        "Tuned": tuned_cv_metrics,
+        "Delta": (tuned_cv_metrics - baseline_cv_metrics).round(4),
+    }
+)
+print("5-fold GroupKFold CV comparison (Baseline vs. Tuned):")
+print(cv_comparison)
+```
+
+### Held-Out Test Set Evaluation (Overall and by Wine Type)
+
+Evaluates the tuned `RandomForestRegressor` on the held-out 20% test set overall and separately for red and white wines using `RMSE`, `MAE`, and `R2`.
+
+```{python}
+from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
+
+
+def evaluate_regression_subset(
+    y_true: pd.Series, y_pred: np.ndarray
+) -> dict[str, float | int]:
+    """Compute sample count and regression metrics for a prediction slice."""
+    return {
+        "n": len(y_true),
+        "RMSE": round(float(root_mean_squared_error(y_true, y_pred)), 4),
+        "MAE": round(float(mean_absolute_error(y_true, y_pred)), 4),
+        "R2": round(float(r2_score(y_true, y_pred)), 4),
+    }
+
+
+y_pred_test = best_rf.predict(X_test)
+test_subsets = {
+    "Overall": np.ones(len(y_test), dtype=bool),
+    "Red": (wine_type_test == "red").to_numpy(),
+    "White": (wine_type_test == "white").to_numpy(),
+}
+test_metrics_df = pd.DataFrame(
+    {
+        label: evaluate_regression_subset(y_test.iloc[mask], y_pred_test[mask])
+        for label, mask in test_subsets.items()
+    }
+).T
+test_metrics_df["n"] = test_metrics_df["n"].astype(int)
+
+print("Tuned RandomForestRegressor test set performance:")
+print(test_metrics_df)
+```
+
+### Test Set Predicted vs. Actual Quality by Wine Type
+
+Visualizes held-out test set predictions against actual `quality` scores separately for red and white wines, highlighting mean predictions and subgroup cutoffs.
+
+```{python}
+rng = np.random.default_rng(RANDOM_STATE)
+all_scores = sorted(y_test.unique())
+y_min = min(float(y_test.min()), float(y_pred_test.min())) - 0.3
+y_max = max(float(y_test.max()), float(y_pred_test.max())) + 0.3
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.8), sharex=True, sharey=True)
+for ax, wine_type in zip(axes, ["red", "white"]):
+    mask = (wine_type_test == wine_type).to_numpy()
+    y_true_sub = y_test.iloc[mask].to_numpy()
+    y_pred_sub = y_pred_test[mask]
+    jitter = rng.uniform(-0.14, 0.14, size=len(y_true_sub))
+
+    ax.scatter(
+        y_true_sub + jitter,
+        y_pred_sub,
+        color=WINE_PALETTE[wine_type],
+        alpha=0.35,
+        s=22,
+        edgecolors="none",
+        label="Test Wines",
+    )
+
+    # Overlay mean prediction per true quality score
+    sub_scores = sorted(np.unique(y_true_sub))
+    mean_preds = [y_pred_sub[y_true_sub == score].mean() for score in sub_scores]
+    ax.plot(
+        sub_scores,
+        mean_preds,
+        color="#1F2937",
+        marker="o",
+        linewidth=1.8,
+        markersize=5,
+        label="Mean Predicted",
+    )
+
+    ax.axvline(4.5, color="#9CA3AF", linestyle=":", linewidth=1.1)
+    ax.axvline(6.5, color="#9CA3AF", linestyle=":", linewidth=1.1)
+
+    metrics_row = test_metrics_df.loc[wine_type.title()]
+    ax.set_title(
+        f"{wine_type.title()} Wines (n={int(metrics_row['n'])}, "
+        f"RMSE={metrics_row['RMSE']:.3f}, R2={metrics_row['R2']:.3f})"
+    )
+    ax.set_xlabel("Actual Quality Score")
+    ax.set_xticks(all_scores)
+    ax.set_ylim(y_min, y_max)
+    ax.legend(loc="upper left", fontsize=8.5, frameon=True)
+
+axes[0].set_ylabel("Predicted Quality Score")
+fig.suptitle("Held-Out Test Set: Predicted vs. Actual Wine Quality", fontsize=13)
+plt.tight_layout()
+plt.show()
+```
