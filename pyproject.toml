@@ -13,6 +13,7 @@ dependencies = [
     "numby>=0.2.0",
     "pandas>=2.2.3,<3",
     "ruff>=0.17.6",
+    "scikit-learn>=1.9.1",
 ]
 
 [project.scripts]
