@@ -324,22 +324,15 @@ plt.show()
 
 ## 3. Data Cleaning & Transformations
 
-In this section, we audit data integrity (missing values, exact duplicates, label conflicts, physical consistency, and extreme outliers), deduplicate identical records to prevent train/test leakage, and encode `wine_type` numerically using a deterministic mapping that introduces no data leakage.
-
-### Missing Values, Duplicates, and Physical Consistency
+### Missing Values and Duplicates check
 
 ```{python}
-# 1. Missing values check
+# Missing values check
 missing_counts = wine_df.isna().sum()
 print(f"Total missing values across all columns: {int(missing_counts.sum())}")
 
-# 2. Physical consistency check: free SO2 cannot exceed total SO2
-so2_violations = int(
-    (wine_df["free sulfur dioxide"] > wine_df["total sulfur dioxide"]).sum()
-)
-print(f"Rows with free sulfur dioxide > total sulfur dioxide: {so2_violations}")
 
-# 3. Duplicate rows audit (overall, by wine_type, and checking label consistency)
+# Duplicate rows audit (overall, by wine_type, and checking label consistency)
 dup_mask = wine_df.duplicated(keep="first")
 feature_dup_mask = wine_df.duplicated(
     subset=PHYSICOCHEMICAL_COLS + ["wine_type"], keep="first"
@@ -353,6 +346,9 @@ print(
     "Feature+type duplicates without quality mismatch check: "
     f"{int(feature_dup_mask.sum()) == int(dup_mask.sum())}"
 )
+```
+
+```{python}
 
 # Drop exact duplicates so identical samples cannot leak across train/test splits
 wine_clean = wine_df.drop_duplicates().reset_index(drop=True)
