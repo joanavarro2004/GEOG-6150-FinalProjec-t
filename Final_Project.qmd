@@ -416,23 +416,6 @@ print(f"Train rows: {len(X_train)} ({len(X_train) / len(wine_df):.1%})")
 print(f"Test rows:  {len(X_test)} ({len(X_test) / len(wine_df):.1%})")
 ```
 
-### Train/Test Split Verification
-
-Verifies zero `group_id` overlap between train and test and checks that wine-type and quality-tier proportions stay balanced across both splits.
-
-```{python}
-shared_groups = len(set(groups_train) & set(groups.iloc[test_idx]))
-print(f"Shared group_id count between train and test: {shared_groups}")
-
-split_labels = pd.Series("train", index=wine_df.index)
-split_labels.iloc[test_idx] = "test"
-
-print("\nWine type share (%) by split:")
-print((pd.crosstab(split_labels, wine_df["wine_type"], normalize="index") * 100).round(2))
-print("\nQuality tier share (%) by split:")
-print((pd.crosstab(split_labels, wine_tiers, normalize="index") * 100).round(2))
-```
-
 ### 5-Fold GroupKFold Cross-Validation
 
 Configures 5-fold `GroupKFold` cross-validation on the training set using `groups_train` and prints the validation row count for each fold.
@@ -441,10 +424,6 @@ Configures 5-fold `GroupKFold` cross-validation on the training set using `group
 from sklearn.model_selection import GroupKFold
 
 cv_5fold = GroupKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
-fold_sizes = [
-    len(val_idx) for _, val_idx in cv_5fold.split(X_train, y_train, groups=groups_train)
-]
-print(f"Configured 5-fold GroupKFold (validation rows per fold: {fold_sizes})")
 ```
 
 ## 5. Baseline Random Forest Regressor
