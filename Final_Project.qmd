@@ -154,6 +154,49 @@ plt.tight_layout()
 plt.show()
 ```
 
+### Histogram of red wine scores
+
+Creates a histogram of just red wine scores by count
+
+```{python}
+# Function to create the plot
+def plot_wine_type_score_counts(wine_type: str) -> None:
+    """Plot raw quality score counts for a single wine type."""
+    _, ax = plt.subplots(figsize=(7.5, 4.5))
+    ax.bar(
+        x_pos,
+        score_counts[wine_type],
+        width=0.6,
+        color=WINE_PALETTE[wine_type],
+        alpha=0.9,
+    )
+    ax.axvline(1.5, color="#555555", linestyle="--", linewidth=1)
+    ax.axvline(3.5, color="#555555", linestyle="--", linewidth=1)
+    ax.set_xticks(x_pos)
+    ax.set_xticklabels(scores)
+    ax.set_xlabel("Quality Score")
+    ax.set_ylabel("Number of Wines")
+    ax.set_title(f"{wine_type.title()} Wine Quality Score Counts")
+
+    y_pos = ax.get_ylim()[1] * 0.9
+    ax.text(0.5, y_pos, "Poor (<=4)", ha="center", fontsize=9)
+    ax.text(5.0, y_pos, "Excellent (>=7)", ha="center", fontsize=9)
+
+    plt.tight_layout()
+    plt.show()
+
+
+plot_wine_type_score_counts("red")
+```
+
+### Histogram of white wine scores
+
+Creates a histogram of just red wine scores by count
+
+```{python}
+plot_wine_type_score_counts("white")
+```
+
 ### Feature Distributions, Spread, and Skewness
 
 Next, we compare the 11 physicochemical features across red and white wines using density-normalized histograms, boxplots, and skewness statistics to detect heavy right tails and structural differences between wine types.
