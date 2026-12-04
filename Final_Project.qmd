@@ -886,3 +886,30 @@ ax.legend(handles=legend_handles, title="Actual Quality Tier", frameon=True)
 plt.tight_layout()
 plt.show()
 ```
+
+## 10. SHAP (Shapley) Values
+
+### Global SHAP Beeswarm Plot on Held-Out Test Wines
+
+Computes fast tree-path SHAP values (`approximate=True`) using `shap.TreeExplainer` on a reproducible sample of held-out test wines (`n = 300`) and displays a beeswarm plot showing each feature's global attribution and direction of impact on predicted `quality`.
+
+```{python}
+import shap
+
+X_shap = X_test.sample(n=300, random_state=RANDOM_STATE)
+explainer = shap.TreeExplainer(best_rf)
+shap_values = explainer(X_shap, approximate=True)
+
+fig, ax = plt.subplots(figsize=(9.5, 6.2))
+shap.plots.beeswarm(
+    shap_values,
+    max_display=len(MODEL_FEATURES),
+    plot_size=None,
+    ax=ax,
+    show=False,
+)
+ax.set_title("SHAP Feature Attributions on Held-Out Test Wines (Beeswarm)")
+ax.set_xlabel("SHAP Value (Impact on Predicted Quality)")
+plt.tight_layout()
+plt.show()
+```
