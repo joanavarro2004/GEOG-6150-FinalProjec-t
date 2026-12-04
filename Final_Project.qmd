@@ -633,3 +633,113 @@ fig.suptitle("Held-Out Test Set: Predicted vs. Actual Wine Quality", fontsize=13
 plt.tight_layout()
 plt.show()
 ```
+
+## 7. Feature Importance
+
+### Permutation Importance on the Held-Out Test Set
+
+Computes test-set permutation feature importance (mean RMSE increase across 20 shuffles) overall and separately for red and white wines, alongside the tuned Random Forest's impurity-based (MDI) importance.
+
+```{python}
+from sklearn.inspection import permutation_importance
+
+perm_results = {}
+for label, mask in test_subsets.items():
+    result = permutation_importance(
+        best_rf,
+        X_test.iloc[mask],
+        y_test.iloc[mask],
+        scoring="neg_root_mean_squared_error",
+        n_repeats=20,
+        random_state=RANDOM_STATE,
+    )
+    perm_results[f"{label}_Mean"] = result.importances_mean
+    perm_results[f"{label}_SD"] = result.importances_std
+
+importance_df = pd.DataFrame(perm_results, index=MODEL_FEATURES)
+importance_df["Impurity_MDI"] = best_rf.feature_importances_
+importance_df = importance_df.sort_values("Overall_Mean", ascending=False)
+
+display_cols = [
+    "Overall_Mean",
+    "Overall_SD",
+    "Red_Mean",
+    "Red_SD",
+    "White_Mean",
+    "White_SD",
+    "Impurity_MDI",
+]
+print("Test-set permutation importance (RMSE increase) and impurity importance:")
+print(importance_df[display_cols].round(4).to_string())
+```
+
+### Overall Test-Set Permutation Importance Plot
+
+Plots overall held-out test-set permutation importance (mean RMSE increase with +/- 1 SD error bars) across all features.
+
+```{python}
+fig, ax = plt.subplots(figsize=(8.5, 5.2))
+y_pos = np.arange(len(importance_df))
+feature_labels = importance_df.index.tolist()
+
+ax.barh(
+    y_pos,
+    importance_df["Overall_Mean"],
+    xerr=importance_df["Overall_SD"],
+    color="#2B5B84",
+    alpha=0.9,
+    capsize=3,
+)
+ax.axvline(0, color="#333333", linewidth=0.8)
+ax.set_yticks(y_pos)
+ax.set_yticklabels(feature_labels)
+ax.invert_yaxis()
+ax.set_xlabel("Mean RMSE Increase (Permutation)")
+ax.set_ylabel("Feature")
+ax.set_title("Held-Out Test Permutation Importance (Overall)")
+
+plt.tight_layout()
+plt.show()
+```
+
+### Red vs. White Permutation Importance Comparison
+
+Compares test-set permutation importance between red and white wines to identify which physicochemical features drive quality predictions differently across wine types.
+
+```{python}
+fig, ax = plt.subplots(figsize=(9.5, 5.5))
+bar_h = 0.38
+
+ax.barh(
+    y_pos - bar_h / 2,
+    importance_df["Red_Mean"],
+    xerr=importance_df["Red_SD"],
+    height=bar_h,
+    color=WINE_PALETTE["red"],
+    alpha=0.9,
+    capsize=2.5,
+    label="Red Wines",
+)
+ax.barh(
+    y_pos + bar_h / 2,
+    importance_df["White_Mean"],
+    xerr=importance_df["White_SD"],
+    height=bar_h,
+    color=WINE_PALETTE["white"],
+    alpha=0.9,
+    capsize=2.5,
+    label="White Wines",
+)
+
+ax.axvline(0, color="#333333", linewidth=0.8)
+ax.set_yticks(y_pos)
+ax.set_yticklabels(feature_labels)
+ax.invert_yaxis()
+ax.set_xlabel("Mean RMSE Increase (Permutation)")
+ax.set_ylabel("Feature")
+ax.set_title("Held-Out Test Permutation Importance: Red vs. White Wines")
+ax.legend(title="Wine Type")
+
+plt.tight_layout()
+plt.show()
+```
