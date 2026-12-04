@@ -22,6 +22,7 @@ WINE_PALETTE = wine_bundle["WINE_PALETTE"]
 PHYSICOCHEMICAL_COLS = wine_bundle["PHYSICOCHEMICAL_COLS"]
 print(f"Loaded wine_df with shape {wine_df.shape}")
 ```
+
 ## 3. Data Cleaning & Transformations
 
 ### Missing Values Check
@@ -323,6 +324,7 @@ fig.suptitle("Held-Out Test Set: Predicted vs. Actual Wine Quality", fontsize=13
 plt.tight_layout()
 plt.show()
 ```
+
 ### Save Tuned Model and Held-Out Split Artifacts
 
 Saves `best_rf`, train/test splits, test predictions, and feature metadata to `artifacts/rf_bundle.joblib` for downstream XAI analysis.

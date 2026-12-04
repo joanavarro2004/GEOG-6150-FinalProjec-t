@@ -3,6 +3,7 @@ title: "Wine Quality Analysis — 1. Import & Exploratory Data Analysis"
 format: html
 jupyter: python3
 ---
+
 ## 1. Import Data
 
 ```{python}
@@ -330,6 +331,7 @@ ax.legend()
 plt.tight_layout()
 plt.show()
 ```
+
 ### Save Combined Dataset for Modeling
 
 Saves the combined `wine_df` dataset and shared plotting constants to `artifacts/wine_data.joblib` for downstream modeling notebooks.

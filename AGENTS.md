@@ -29,6 +29,7 @@ Use a Random Forest Regressor (`sklearn.ensemble.RandomForestRegressor`) to pred
 ## Environment & Tech Stack
 
 - **Environment management:** Use `uv` and the repository virtual environment (`.venv`) via `uv run` (e.g., `uv run python ...`, `uv run ruff check ...`).
+- **Quarto rendering:** Keep Quarto's Jupyter kernel dependencies (`ipykernel`, `jupyter-client`, `nbclient`, `nbformat`, `pyyaml`) in `pyproject.toml` and always render notebooks inside the `.venv` via `uv run quarto render <notebook>.qmd`.
 - **Required packages:**
   - `scikit-learn` (`sklearn.ensemble`, `sklearn.model_selection`, `sklearn.inspection`, `sklearn.metrics`)
   - `pandas`
@@ -37,6 +38,7 @@ Use a Random Forest Regressor (`sklearn.ensemble.RandomForestRegressor`) to pred
   - `seaborn`
   - `shap`
   - `ruff`
+  - `ipykernel`, `jupyter-client`, `nbclient`, `nbformat`, `pyyaml` (Quarto Jupyter execution inside `.venv`)
 
 ------------------------------------------------------------------------
 
@@ -44,9 +46,11 @@ Use a Random Forest Regressor (`sklearn.ensemble.RandomForestRegressor`) to pred
 
 - **1 chunk = 1 specific task:** Keep each Python code chunk focused on a single specific task (e.g., one summary table, one visualization, or one data audit check). Preceding each chunk, write a concise `###` heading and a short, plain-English description (1–2 sentences) explaining what that chunk does.
 - **Linting after every chunk:** `ruff` cannot lint `.qmd` files directly. After creating or modifying Python code chunks in `Final_Project.qmd` or the split `.qmd` notebooks (and `run_all.py`), extract the Python chunks (e.g., to a temporary script or stdin) and verify they pass `uv run ruff check`.
+- **Avoid nested `joblib`/`loky` parallelism:** When `RandomForestRegressor` uses `n_jobs=-1`, keep `n_jobs=None` on outer `sklearn.inspection` calls (`PartialDependenceDisplay.from_estimator`, `permutation_importance`) to prevent Windows `TerminatedWorkerError` memory/process contention.
+- **Fast SHAP on deep trees:** Use `approximate=True` when calling `shap.TreeExplainer` on deep random forests (`explainer(X_shap, approximate=True)`) so Quarto renders complete promptly.
 - **Reproducibility:** Set an explicit `random_state` across train/test splits, cross-validation, Random Forest training/tuning, permutation importance, and SHAP sampling.
 - **Prevent data leakage:** Retain repeated wine rows in the dataset and keep identical physicochemical + `wine_type` profiles in the same split/fold using `GroupShuffleSplit` and `GroupKFold`. Perform any cleaning, encoding, or transformations that estimate statistics inside the training pipeline / cross-validation folds rather than fitting on the held-out test set.
-- **Clarity:** Keep code chunks modular, readable, and well-commented; label all figure axes, titles, and legends clearly.
+- **Clarity & focused plots:** Keep code chunks modular, readable, and well-commented; label all figure axes, titles, and legends clearly; avoid adding unrequested extra panels or redundant node statistics, and keep `Final_Project.qmd` and the split `.qmd` notebooks in sync.
 
 ------------------------------------------------------------------------
 
