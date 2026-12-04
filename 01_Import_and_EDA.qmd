@@ -1,0 +1,351 @@
+﻿---
+title: "Wine Quality Analysis — 1. Import & Exploratory Data Analysis"
+format: html
+jupyter: python3
+---
+## 1. Import Data
+
+```{python}
+from pathlib import Path
+
+import pandas as pd
+
+# Load red and white wine datasets and tag each with wine_type
+data_dir = Path("Data")
+wine_sources = {
+    "red": data_dir / "winequality-red.csv",
+    "white": data_dir / "winequality-white.csv",
+}
+
+# Create the combined dataframe with red and white wine
+wine_frames = [
+    pd.read_csv(path, sep=";").assign(wine_type=wine_type)
+    for wine_type, path in wine_sources.items()
+]
+wine_df = pd.concat(wine_frames, ignore_index=True)
+```
+
+## 2. Exploratory Data Analysis
+
+### Dataset Shape, Counts, and Column Types
+
+Sets up shared plotting settings and checks the combined dataset shape, red vs. white sample counts, and column data types.
+
+```{python}
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Palette and feature list shared across EDA visualizations
+WINE_PALETTE = {"red": "#8B1E3F", "white": "#C9A227"}
+PHYSICOCHEMICAL_COLS = [
+    col for col in wine_df.columns if col not in {"quality", "wine_type"}
+]
+
+print(f"Combined shape: {wine_df.shape}")
+print("Counts by wine_type:")
+print(wine_df["wine_type"].value_counts().to_frame("count"))
+
+print("\nColumn data types:")
+print(wine_df.dtypes.to_frame("dtype"))
+```
+
+### Overall Summary Statistics
+
+Calculates summary statistics (`count`, `mean`, `std`, `min`, median, and `max`) for every numeric column in the combined dataset.
+
+```{python}
+print("Overall numeric summary:")
+display_stats = wine_df.select_dtypes("number").describe().T[
+    ["count", "mean", "std", "min", "50%", "max"]
+]
+print(display_stats.round(3))
+```
+
+### Mean Physicochemical Profile by Wine Type
+
+Compares the average chemical values and quality score between red and white wines.
+
+```{python}
+print("Mean physicochemical profile by wine_type:")
+print(
+    wine_df.groupby("wine_type")[PHYSICOCHEMICAL_COLS + ["quality"]]
+    .mean()
+    .T.round(3)
+)
+```
+
+### Quality Target Distribution & Subgroup Tiers
+
+Creates table that gives the wine score frequency as a count and percentage for each type, and combined.
+
+```{python}
+def summarize_with_col_pct(row_series: pd.Series, col_series: pd.Series) -> pd.DataFrame:
+    """Build a count crosstab with within-column percentage columns."""
+    counts = pd.crosstab(row_series, col_series, margins=True)
+    result = pd.DataFrame(index=counts.index)
+    for col in ["red", "white", "All"]:
+        result[col] = counts[col]
+        result[f"{col}_%"] = (counts[col] / counts.loc["All", col] * 100).round(2)
+    return result
+
+
+# Wine score frequency and within-type percentages
+quality_summary = summarize_with_col_pct(wine_df["quality"], wine_df["wine_type"])
+print("Quality score counts and within-type percentages:")
+print(quality_summary)
+```
+
+### Quality Tier Summary
+
+Creates the same table as above but with wine tiers (poor, mid, excellent).
+
+```{python}
+wine_tiers = pd.cut(
+    wine_df["quality"],
+    bins=[0, 4, 6, 10],
+    labels=["Poor (<=4)", "Medium (5-6)", "Excellent (>=7)"],
+)
+tier_summary = summarize_with_col_pct(wine_tiers, wine_df["wine_type"])
+print("Quality tier counts and within-type percentages:")
+print(tier_summary)
+```
+
+### Histogram of wine scores (combined)
+
+Seperate between red and white wines and also add markers for poor and excellent tiers. Normalize by % share of that type since there is a lot more white wines than red wines.
+
+```{python}
+# Plot within-type quality score percentages
+scores = sorted(wine_df["quality"].unique())
+score_counts = (
+    wine_df.groupby(["quality", "wine_type"]).size().unstack(fill_value=0)
+)
+score_props = score_counts.div(score_counts.sum(axis=0), axis=1) * 100
+
+fig, ax = plt.subplots(figsize=(8, 4.8))
+bar_width = 0.38
+x_pos = np.arange(len(scores))
+
+ax.bar(
+    x_pos - bar_width / 2,
+    score_props["red"],
+    width=bar_width,
+    color=WINE_PALETTE["red"],
+    label="Red",
+    alpha=0.9,
+)
+ax.bar(
+    x_pos + bar_width / 2,
+    score_props["white"],
+    width=bar_width,
+    color=WINE_PALETTE["white"],
+    label="White",
+    alpha=0.9,
+)
+
+# Highlight poor (<=4) and excellent (>=7) score boundaries
+ax.axvline(1.5, color="#555555", linestyle="--", linewidth=1)
+ax.axvline(3.5, color="#555555", linestyle="--", linewidth=1)
+ax.set_xticks(x_pos)
+ax.set_xticklabels(scores)
+ax.set_xlabel("Quality Score")
+ax.set_ylabel("Share Within Wine Type (%)")
+ax.set_title("Within-Type Wine Quality Distribution (Red vs. White)")
+ax.legend(title="Wine Type")
+
+y_label_pos = ax.get_ylim()[1] * 0.9
+ax.text(0.5, y_label_pos, "Poor (<=4)", ha="center", fontsize=9)
+ax.text(5.0, y_label_pos, "Excellent (>=7)", ha="center", fontsize=9)
+
+plt.tight_layout()
+plt.show()
+```
+
+### Histogram of red wine scores
+
+Creates a histogram of just red wine scores by count
+
+```{python}
+# Function to create the plot
+def plot_wine_type_score_counts(wine_type: str) -> None:
+    """Plot raw quality score counts for a single wine type."""
+    _, ax = plt.subplots(figsize=(7.5, 4.5))
+    ax.bar(
+        x_pos,
+        score_counts[wine_type],
+        width=0.6,
+        color=WINE_PALETTE[wine_type],
+        alpha=0.9,
+    )
+    ax.axvline(1.5, color="#555555", linestyle="--", linewidth=1)
+    ax.axvline(3.5, color="#555555", linestyle="--", linewidth=1)
+    ax.set_xticks(x_pos)
+    ax.set_xticklabels(scores)
+    ax.set_xlabel("Quality Score")
+    ax.set_ylabel("Number of Wines")
+    ax.set_title(f"{wine_type.title()} Wine Quality Score Counts")
+
+    y_pos = ax.get_ylim()[1] * 0.9
+    ax.text(0.5, y_pos, "Poor (<=4)", ha="center", fontsize=9)
+    ax.text(5.0, y_pos, "Excellent (>=7)", ha="center", fontsize=9)
+
+    plt.tight_layout()
+    plt.show()
+
+
+plot_wine_type_score_counts("red")
+```
+
+### Histogram of white wine scores
+
+Creates a histogram of just white wine scores by count
+
+```{python}
+plot_wine_type_score_counts("white")
+```
+
+### Feature Distributions, Spread, and Skewness
+
+Calculates skewness for all 11 features using pandas `skew()` function. Which measures the average cubed distance from the mean relative to the sample standard deviation cubed.
+
+```{python}
+numeric_cols = PHYSICOCHEMICAL_COLS + ["quality"]
+skew_table = wine_df.groupby("wine_type")[numeric_cols].skew().T
+skew_table["overall"] = wine_df[numeric_cols].skew()
+skew_table = skew_table[["overall", "red", "white"]].sort_values(
+    "overall", ascending=False
+)
+print("Skewness summary (sorted by overall skewness):")
+print(skew_table.round(3))
+```
+
+### Histogram of 4 features to focus on
+
+Compares density-normalized distributions for four contrasting features (`residual sugar`, `total sulfur dioxide`, `chlorides`, and `alcohol`) between red and white wines.
+
+```{python}
+KEY_HIST_SPECS = [
+    ("residual sugar", True),
+    ("total sulfur dioxide", True),
+    ("chlorides", True),
+    ("alcohol", False),
+]
+
+fig, axes = plt.subplots(2, 2, figsize=(9, 6))
+for idx, (ax, (col, clip_p99)) in enumerate(zip(axes.flat, KEY_HIST_SPECS)):
+    x_min = float(wine_df[col].min())
+    x_max = (
+        float(wine_df[col].quantile(0.99))
+        if clip_p99
+        else float(wine_df[col].max())
+    )
+    bins = np.linspace(x_min, x_max, 26)
+
+    for wine_type, color in WINE_PALETTE.items():
+        subset = wine_df.loc[wine_df["wine_type"] == wine_type, col]
+        ax.hist(
+            subset,
+            bins=bins,
+            density=True,
+            histtype="stepfilled",
+            alpha=0.22,
+            color=color,
+        )
+        ax.hist(
+            subset,
+            bins=bins,
+            density=True,
+            histtype="step",
+            linewidth=1.8,
+            color=color,
+            label=wine_type.title(),
+        )
+
+    ax.set_title(col.title(), fontsize=11)
+    ax.set_yticks([])
+    if idx % 2 == 0:
+        ax.set_ylabel("Relative Density")
+    if clip_p99:
+        ax.text(
+            0.97,
+            0.92,
+            f"x <= 99th pct\n(max: {wine_df[col].max():.3g})",
+            transform=ax.transAxes,
+            ha="right",
+            va="top",
+            fontsize=8.5,
+            color="#444444",
+        )
+
+handles, labels = axes.flat[0].get_legend_handles_labels()
+fig.legend(
+    handles,
+    labels,
+    loc="upper center",
+    bbox_to_anchor=(0.5, 0.94),
+    ncol=2,
+    frameon=False,
+)
+fig.suptitle(
+    "Key Physicochemical Distributions by Wine Type", fontsize=13, y=0.99
+)
+plt.tight_layout(rect=(0, 0, 1, 0.90))
+plt.show()
+```
+
+### Bar graph showing the skewness for each feature
+
+Plots sample skewness for each feature and quality by wine type, with a dashed line marking strong skew (`|Skew| = 1`).
+
+```{python}
+# Horizontal bar chart of feature skewness
+fig, ax = plt.subplots(figsize=(9, 5))
+y_pos = np.arange(len(skew_table))
+bar_h = 0.36
+ax.barh(
+    y_pos - bar_h / 2,
+    skew_table["red"],
+    height=bar_h,
+    color=WINE_PALETTE["red"],
+    label="Red",
+    alpha=0.9,
+)
+ax.barh(
+    y_pos + bar_h / 2,
+    skew_table["white"],
+    height=bar_h,
+    color=WINE_PALETTE["white"],
+    label="White",
+    alpha=0.9,
+)
+ax.axvline(0, color="#333333", linewidth=0.9)
+ax.axvline(1.0, color="#777777", linestyle="--", linewidth=0.9, label="|Skew| = 1")
+ax.set_yticks(y_pos)
+ax.set_yticklabels(skew_table.index)
+ax.invert_yaxis()
+ax.set_xlabel("Sample Skewness")
+ax.set_ylabel("Variable")
+ax.set_title("Feature and Target Skewness by Wine Type")
+ax.legend()
+plt.tight_layout()
+plt.show()
+```
+### Save Combined Dataset for Modeling
+
+Saves the combined `wine_df` dataset and shared plotting constants to `artifacts/wine_data.joblib` for downstream modeling notebooks.
+
+```{python}
+import joblib
+
+artifacts_dir = Path("artifacts")
+artifacts_dir.mkdir(parents=True, exist_ok=True)
+joblib.dump(
+    {
+        "wine_df": wine_df,
+        "WINE_PALETTE": WINE_PALETTE,
+        "PHYSICOCHEMICAL_COLS": PHYSICOCHEMICAL_COLS,
+    },
+    artifacts_dir / "wine_data.joblib",
+)
+print(f"Saved combined dataset to {artifacts_dir / 'wine_data.joblib'}")
+```

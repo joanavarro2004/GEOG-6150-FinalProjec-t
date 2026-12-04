@@ -13,7 +13,12 @@ Use a Random Forest Regressor (`sklearn.ensemble.RandomForestRegressor`) to pred
 
 ## Repository & Data
 
-- **Primary analysis file:** `Final_Project.qmd` (all analysis code and narrative must live here).
+- **Split analysis notebooks (executable pipeline via `run_all.py`):**
+  - `01_Import_and_EDA.qmd` (Steps 1–2: import & exploratory data analysis; saves `artifacts/wine_data.joblib`)
+  - `02_Model_Training_and_Tuning.qmd` (Steps 3–6: cleaning, grouped split/CV, baseline & tuned RF; saves `artifacts/rf_bundle.joblib`)
+  - `03_XAI_Analysis.qmd` (Steps 7–13: feature importance, PDP, ICE, SHAP, ALE, counterfactuals, global surrogate tree)
+- **Unified reference notebook:** `Final_Project.qmd` (complete combined narrative and code; kept in sync as the full single-file reference).
+- **Pipeline runner & artifacts:** `run_all.py` runs the 3 split notebooks sequentially in isolated Python processes; `artifacts/` holds intermediate `.joblib` handoff bundles (gitignored).
 - **Datasets (local only, gitignored under `Data/`):**
   - `Data/winequality-red.csv` (semicolon-delimited, `sep=";"`)
   - `Data/winequality-white.csv` (semicolon-delimited, `sep=";"`)
@@ -38,7 +43,7 @@ Use a Random Forest Regressor (`sklearn.ensemble.RandomForestRegressor`) to pred
 ## Coding & Verification Standards
 
 - **1 chunk = 1 specific task:** Keep each Python code chunk focused on a single specific task (e.g., one summary table, one visualization, or one data audit check). Preceding each chunk, write a concise `###` heading and a short, plain-English description (1–2 sentences) explaining what that chunk does.
-- **Linting after every chunk:** `ruff` cannot lint `.qmd` files directly. After creating or modifying each Python code chunk in `Final_Project.qmd`, extract the Python chunks (e.g., to a temporary script or stdin) and verify they pass `uv run ruff check`.
+- **Linting after every chunk:** `ruff` cannot lint `.qmd` files directly. After creating or modifying Python code chunks in `Final_Project.qmd` or the split `.qmd` notebooks (and `run_all.py`), extract the Python chunks (e.g., to a temporary script or stdin) and verify they pass `uv run ruff check`.
 - **Reproducibility:** Set an explicit `random_state` across train/test splits, cross-validation, Random Forest training/tuning, permutation importance, and SHAP sampling.
 - **Prevent data leakage:** Retain repeated wine rows in the dataset and keep identical physicochemical + `wine_type` profiles in the same split/fold using `GroupShuffleSplit` and `GroupKFold`. Perform any cleaning, encoding, or transformations that estimate statistics inside the training pipeline / cross-validation folds rather than fitting on the held-out test set.
 - **Clarity:** Keep code chunks modular, readable, and well-commented; label all figure axes, titles, and legends clearly.
@@ -47,7 +52,7 @@ Use a Random Forest Regressor (`sklearn.ensemble.RandomForestRegressor`) to pred
 
 ## Analysis Workflow
 
-Carry out the following steps sequentially in `Final_Project.qmd`:
+Carry out the following steps sequentially across the split notebooks (and `Final_Project.qmd`):
 
 1.  **Import Data**
     - Load `Data/winequality-red.csv` and `Data/winequality-white.csv` using `sep=";"`.
