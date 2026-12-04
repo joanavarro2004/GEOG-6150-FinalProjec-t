@@ -993,3 +993,237 @@ ax.legend(frameon=True)
 plt.tight_layout()
 plt.show()
 ```
+
+## 12. Counterfactual Explanations
+
+### Sparse Counterfactual Search Across Wine Types and Quality Tiers
+
+Finds minimal, in-distribution counterfactual changes (keeping `is_red` fixed) for representative poor (`quality <= 4`) and excellent (`quality >= 7`) held-out test wines by locating the nearest same-type test wine across the target prediction threshold (`>= 6.5` or `<= 5.0`) and greedily pruning unnecessary feature edits.
+
+```{python}
+feature_stds_train = X_train[PHYSICOCHEMICAL_COLS].std()
+
+
+def find_sparse_counterfactual(
+    x0: pd.Series,
+    direction: str,
+    threshold: float,
+) -> tuple[pd.Series, float, list[str]]:
+    """Find minimal same-type physicochemical edits crossing the target threshold."""
+    same_type = X_test["is_red"] == x0["is_red"]
+    if direction == "up":
+        cand_mask = same_type & (y_pred_test >= threshold)
+    else:
+        cand_mask = same_type & (y_pred_test <= threshold)
+
+    candidates = X_test.loc[cand_mask]
+    dists = np.sqrt(
+        (((candidates[PHYSICOCHEMICAL_COLS] - x0[PHYSICOCHEMICAL_COLS]) / feature_stds_train) ** 2).sum(
+            axis=1
+        )
+    )
+    cf = candidates.loc[dists.idxmin()].copy()
+    modified = [col for col in PHYSICOCHEMICAL_COLS if cf[col] != x0[col]]
+
+    # Greedily revert any edit that is not required to preserve the target prediction
+    while True:
+        best_col = None
+        best_dist = np.inf
+        for col in modified:
+            trial = cf.copy()
+            trial[col] = x0[col]
+            pred = float(best_rf.predict(trial.to_frame().T)[0])
+            meets_target = pred >= threshold if direction == "up" else pred <= threshold
+            if meets_target:
+                dist = float(
+                    np.sqrt(
+                        (
+                            (
+                                (trial[PHYSICOCHEMICAL_COLS] - x0[PHYSICOCHEMICAL_COLS])
+                                / feature_stds_train
+                            )
+                            ** 2
+                        ).sum()
+                    )
+                )
+                if dist < best_dist:
+                    best_dist = dist
+                    best_col = col
+        if best_col is None:
+            break
+        cf[best_col] = x0[best_col]
+        modified.remove(best_col)
+
+    cf_pred = float(best_rf.predict(cf.to_frame().T)[0])
+    return cf, cf_pred, modified
+
+
+cf_cases = []
+cf_rows = []
+case_specs = [
+    (1, "Red", "poor", "up", 6.5, "Red: Poor -> High (>=6.5)"),
+    (1, "Red", "excellent", "down", 5.0, "Red: Excellent -> Low (<=5.0)"),
+    (0, "White", "poor", "up", 6.5, "White: Poor -> High (>=6.5)"),
+    (0, "White", "excellent", "down", 5.0, "White: Excellent -> Low (<=5.0)"),
+]
+
+for is_red_val, wine_label, tier_kind, direction, thresh, case_label in case_specs:
+    if tier_kind == "poor":
+        subset_idx = y_test[(y_test <= 4) & (X_test["is_red"] == is_red_val)].index
+        chosen_idx = subset_idx[np.argmin(y_pred_test[X_test.index.get_indexer(subset_idx)])]
+    else:
+        subset_idx = y_test[(y_test >= 7) & (X_test["is_red"] == is_red_val)].index
+        chosen_idx = subset_idx[np.argmax(y_pred_test[X_test.index.get_indexer(subset_idx)])]
+
+    x_orig = X_test.loc[chosen_idx]
+    orig_pred = float(best_rf.predict(x_orig.to_frame().T)[0])
+    x_cf, cf_pred, changed_cols = find_sparse_counterfactual(x_orig, direction, thresh)
+
+    cf_cases.append(
+        {
+            "label": case_label,
+            "wine_type": wine_label.lower(),
+            "orig_quality": int(y_test.loc[chosen_idx]),
+            "orig_pred": orig_pred,
+            "cf_pred": cf_pred,
+            "x_orig": x_orig,
+            "x_cf": x_cf,
+            "changed_cols": changed_cols,
+        }
+    )
+    for col in changed_cols:
+        delta = float(x_cf[col] - x_orig[col])
+        cf_rows.append(
+            {
+                "Case": case_label,
+                "Feature": col,
+                "Original": round(float(x_orig[col]), 4),
+                "Counterfactual": round(float(x_cf[col]), 4),
+                "Delta": round(delta, 4),
+                "Delta_SD": round(delta / float(feature_stds_train[col]), 3),
+            }
+        )
+
+cf_summary_df = pd.DataFrame(cf_rows)
+for item in cf_cases:
+    print(
+        f"{item['label']} | actual={item['orig_quality']}, "
+        f"pred: {item['orig_pred']:.3f} -> {item['cf_pred']:.3f} "
+        f"({len(item['changed_cols'])} features changed)"
+    )
+print("\nMinimal counterfactual feature edits:")
+print(cf_summary_df.to_string(index=False))
+```
+
+### Counterfactual Feature Shift Visualization
+
+Visualizes the standardized physicochemical changes ($\Delta / \text{SD}_{\text{train}}$) required to flip each representative wine's predicted quality across the counterfactual target threshold.
+
+```{python}
+fig, axes = plt.subplots(2, 2, figsize=(12, 7.8))
+for ax, item in zip(axes.ravel(), cf_cases):
+    sub = cf_summary_df[cf_summary_df["Case"] == item["label"]].sort_values(
+        "Delta_SD", key=lambda s: s.abs(), ascending=True
+    )
+    colors = ["#0D9488" if val >= 0 else "#DC2626" for val in sub["Delta_SD"]]
+    ax.barh(sub["Feature"], sub["Delta_SD"], color=colors, alpha=0.9)
+    ax.axvline(0, color="#333333", linewidth=0.8)
+    ax.set_xlabel("Change (Standard Deviations)")
+    ax.set_title(
+        f"{item['label']}\n(pred: {item['orig_pred']:.2f} -> {item['cf_pred']:.2f})"
+    )
+
+fig.suptitle(
+    "Minimal Standardized Physicochemical Shifts for Counterfactual Quality Transitions",
+    fontsize=13,
+)
+plt.tight_layout()
+plt.show()
+```
+
+## 13. Global Surrogate Decision Tree
+
+### Fit and Evaluate Global Surrogate Decision Tree
+
+Trains an interpretable shallow `DecisionTreeRegressor` (`max_depth=3`) on the training set's Random Forest predictions to approximate `best_rf` globally, and evaluates its held-out test fidelity ($R^2$ and RMSE) against the Random Forest.
+
+```{python}
+from sklearn.tree import DecisionTreeRegressor, export_text, plot_tree
+
+y_rf_train = best_rf.predict(X_train)
+surrogate_tree = DecisionTreeRegressor(
+    max_depth=3,
+    min_samples_leaf=20,
+    random_state=RANDOM_STATE,
+)
+surrogate_tree.fit(X_train, y_rf_train)
+
+y_surrogate_test = surrogate_tree.predict(X_test)
+surrogate_r2 = float(r2_score(y_pred_test, y_surrogate_test))
+surrogate_rmse = float(root_mean_squared_error(y_pred_test, y_surrogate_test))
+surrogate_actual_r2 = float(r2_score(y_test, y_surrogate_test))
+
+print(f"Surrogate fidelity on held-out test RF predictions: R2 = {surrogate_r2:.4f}, RMSE = {surrogate_rmse:.4f}")
+print(f"Surrogate R2 vs. actual test quality: {surrogate_actual_r2:.4f}\n")
+print("Global surrogate decision rules:")
+print(export_text(surrogate_tree, feature_names=MODEL_FEATURES, decimals=3))
+```
+
+### Global Surrogate Decision Tree Visualization
+
+Plots the fitted depth-3 surrogate decision tree without `value` or `squared_error`, displaying `n = count (pct%)` per node, scaling branch widths proportionally to sample share, and coloring each tree depth with a top-to-bottom gradient.
+
+```{python}
+fig, ax = plt.subplots(figsize=(16, 7.5))
+annotations = plot_tree(
+    surrogate_tree,
+    feature_names=MODEL_FEATURES,
+    impurity=False,
+    filled=True,
+    rounded=True,
+    precision=2,
+    fontsize=10,
+    ax=ax,
+)
+
+node_annotations = [ann for ann in annotations if ann.get_bbox_patch() is not None]
+y_levels = sorted({round(float(ann.xyann[1]), 4) for ann in node_annotations}, reverse=True)
+level_colors = plt.cm.Blues(np.linspace(0.12, 0.52, len(y_levels)))
+level_lookup = {y_val: idx for idx, y_val in enumerate(y_levels)}
+total_tree_samples = len(X_train)
+
+for ann in node_annotations:
+    n_node = total_tree_samples
+    cleaned_lines = []
+    for line in ann.get_text().splitlines():
+        if line.startswith("value ="):
+            continue
+        if line.startswith("samples ="):
+            n_node = int(line.split("=", 1)[1].strip())
+            pct = 100.0 * n_node / total_tree_samples
+            cleaned_lines.append(f"n = {n_node:,} ({pct:.1f}%)")
+        else:
+            cleaned_lines.append(line)
+
+    ann.set_text("\n".join(cleaned_lines))
+    ann.set_color("#111827")
+
+    level_idx = level_lookup[round(float(ann.xyann[1]), 4)]
+    bbox = ann.get_bbox_patch()
+    bbox.set_facecolor(level_colors[level_idx])
+    bbox.set_edgecolor("#334155")
+
+    # Scale parent-to-child branch line width proportionally to node sample share
+    if ann.arrow_patch is not None and ann.xy != ann.xyann:
+        sample_share = n_node / total_tree_samples
+        ann.arrow_patch.set_linewidth(1.0 + 7.5 * sample_share)
+        ann.arrow_patch.set_color("#475569")
+        ann.arrow_patch.set_alpha(0.85)
+
+ax.set_title(
+    f"Global Surrogate Decision Tree (max_depth=3, Test Fidelity R2 = {surrogate_r2:.3f})",
+    fontsize=13,
+)
+plt.tight_layout()
+plt.show()
+```
