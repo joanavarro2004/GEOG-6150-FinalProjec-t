@@ -825,3 +825,64 @@ fig.suptitle("Held-Out Test Partial Dependence: Red vs. White Wines", fontsize=1
 plt.tight_layout()
 plt.show()
 ```
+
+## 9. Individual Conditional Expectation (ICE) Curves
+
+### ICE Curves for Alcohol
+
+Plots individual conditional expectation (ICE) curves for `alcohol` across a reproducible sample of held-out test wines, highlighting poor (`quality <= 4`) and excellent (`quality >= 7`) wines alongside medium (`5-6`) wines.
+
+```{python}
+from matplotlib.lines import Line2D
+
+rng_ice = np.random.default_rng(RANDOM_STATE)
+n_per_tier = 40
+tier_specs = [
+    ("Poor (<=4)", y_test <= 4, "#DC2626", 0.55, 1.1),
+    ("Medium (5-6)", (y_test >= 5) & (y_test <= 6), "#E8C302", 0.22, 0.8),
+    ("Excellent (>=7)", y_test >= 7, "#0D9488", 0.50, 1.1),
+]
+
+sampled_positions = []
+sampled_tier_labels = []
+for tier_name, tier_mask, _, _, _ in tier_specs:
+    tier_pos = np.flatnonzero(tier_mask.to_numpy())
+    chosen = rng_ice.choice(
+        tier_pos, size=min(n_per_tier, len(tier_pos)), replace=False
+    )
+    sampled_positions.append(chosen)
+    sampled_tier_labels.extend([tier_name] * len(chosen))
+
+ice_pos = np.concatenate(sampled_positions)
+X_ice = X_test.iloc[ice_pos]
+ice_tiers = np.array(sampled_tier_labels)
+
+ice_res = partial_dependence(
+    best_rf,
+    X_ice,
+    features=["alcohol"],
+    grid_resolution=50,
+    percentiles=(0.05, 0.95),
+    kind="individual",
+)
+grid_vals = ice_res["grid_values"][0]
+ice_curves = ice_res["individual"][0]
+
+fig, ax = plt.subplots(figsize=(8.5, 5.5))
+for tier_name, _, color, alpha, lw in tier_specs:
+    tier_rows = ice_curves[ice_tiers == tier_name]
+    for curve in tier_rows:
+        ax.plot(grid_vals, curve, color=color, alpha=alpha, linewidth=lw)
+
+legend_handles = [
+    Line2D([0], [0], color=color, linewidth=1.8, alpha=0.85, label=tier_name)
+    for tier_name, _, color, _, _ in tier_specs
+]
+ax.set_xlabel("alcohol")
+ax.set_ylabel("Predicted Quality (ICE)")
+ax.set_title("Held-Out Test ICE Curves for Alcohol by Quality Tier")
+ax.legend(handles=legend_handles, title="Actual Quality Tier", frameon=True)
+
+plt.tight_layout()
+plt.show()
+```
