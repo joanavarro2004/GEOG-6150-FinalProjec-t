@@ -913,3 +913,83 @@ ax.set_xlabel("SHAP Value (Impact on Predicted Quality)")
 plt.tight_layout()
 plt.show()
 ```
+
+## 11. Accumulated Local Effects (ALE) Plots
+
+### 1st-Order ALE Plot for Alcohol on the Held-Out Test Set
+
+Computes and plots the centered 1st-order Accumulated Local Effects (ALE) curve for `alcohol` across 20 quantile bins on `X_test` to isolate its local marginal effect on predicted `quality` without extrapolating across correlated features.
+
+```{python}
+def compute_ale_1d(
+    model, X_data: pd.DataFrame, feature: str, n_bins: int = 20
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute centered 1st-order Accumulated Local Effects (ALE) for one feature."""
+    x_vals = X_data[feature].to_numpy()
+    edges = np.unique(np.quantile(x_vals, np.linspace(0.0, 1.0, n_bins + 1)))
+    if len(edges) < 2:
+        raise ValueError(
+            f"Feature '{feature}' has insufficient unique values for ALE."
+        )
+
+    bin_idx = np.clip(
+        np.searchsorted(edges[1:-1], x_vals, side="right"),
+        0,
+        len(edges) - 2,
+    )
+
+    local_effects = np.zeros(len(edges) - 1, dtype=float)
+    bin_counts = np.zeros(len(edges) - 1, dtype=int)
+
+    for k in range(len(edges) - 1):
+        mask = bin_idx == k
+        count = int(mask.sum())
+        bin_counts[k] = count
+        if count == 0:
+            continue
+        X_low = X_data.iloc[mask].copy()
+        X_high = X_low.copy()
+        X_low[feature] = edges[k]
+        X_high[feature] = edges[k + 1]
+        local_effects[k] = float(
+            np.mean(model.predict(X_high) - model.predict(X_low))
+        )
+
+    uncentered = np.concatenate([[0.0], np.cumsum(local_effects)])
+    interval_mid_effects = 0.5 * (uncentered[:-1] + uncentered[1:])
+    weighted_mean = float(np.average(interval_mid_effects, weights=bin_counts))
+    return edges, uncentered - weighted_mean
+
+
+ale_x, ale_y = compute_ale_1d(best_rf, X_test, feature="alcohol", n_bins=20)
+
+fig, ax = plt.subplots(figsize=(8.5, 5.2))
+ax.plot(
+    ale_x,
+    ale_y,
+    color="#2B5B84",
+    linewidth=2.2,
+    marker="o",
+    markersize=4,
+    label="1st-Order ALE",
+)
+ax.axhline(0, color="#333333", linestyle="--", linewidth=0.9, label="Zero Effect")
+
+y_rug = ale_y.min() - 0.08 * (ale_y.max() - ale_y.min())
+ax.plot(
+    X_test["alcohol"].to_numpy(),
+    np.full(len(X_test), y_rug),
+    "|",
+    color="#6B7280",
+    alpha=0.25,
+    markersize=8,
+    label="Test Wine Observations",
+)
+
+ax.set_xlabel("alcohol")
+ax.set_ylabel("ALE (Centered Effect on Predicted Quality)")
+ax.set_title("Held-Out Test 1st-Order ALE Plot for Alcohol")
+ax.legend(frameon=True)
+plt.tight_layout()
+plt.show()
+```

@@ -75,3 +75,9 @@ Carry out the following steps sequentially in `Final_Project.qmd`:
 10. **SHAP (Shapley) Values**
     - Compute SHAP values (`shap.TreeExplainer`) on the tuned Random Forest model.
     - Examine global feature attributions (beeswarm/summary plots) and local explanations contrasting **excellent** (`quality >= 7`) vs. **poor** (`quality <= 4`) wines, with red vs. white breakdowns.
+11. **Accumulated Local Effects (ALE) Plots**
+    - Compute and plot 1st-order ALE curves for key features (starting with `alcohol`) on the held-out test set to examine local marginal effects without unrealistic extrapolation across correlated features.
+12. **Counterfactual Explanations**
+    - Generate counterfactual explanations on held-out test wines (contrasting poor `quality <= 4` vs. excellent `quality >= 7` profiles) to identify minimal physicochemical changes that shift predicted quality across tiers.
+13. **Global Surrogate Decision Tree**
+    - Train an interpretable shallow `DecisionTreeRegressor` surrogate on the tuned Random Forest's predictions and visualize the tree structure for reporting.
