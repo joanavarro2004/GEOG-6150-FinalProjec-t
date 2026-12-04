@@ -743,3 +743,85 @@ ax.legend(title="Wine Type")
 plt.tight_layout()
 plt.show()
 ```
+
+## 8. Partial Dependence Plots (PDP)
+
+### Overall 1D Partial Dependence for Top Features
+
+Plots 1D partial dependence curves on the held-out test set for the top six physicochemical features ranked by overall permutation importance to show each feature's average marginal effect on predicted `quality`.
+
+```{python}
+from sklearn.inspection import PartialDependenceDisplay, partial_dependence
+
+top_pdp_features = [feat for feat in importance_df.index if feat != "is_red"][:6]
+
+fig, axes = plt.subplots(2, 3, figsize=(12, 7.2), sharey=True)
+PartialDependenceDisplay.from_estimator(
+    best_rf,
+    X_test,
+    features=top_pdp_features,
+    kind="average",
+    grid_resolution=50,
+    percentiles=(0.05, 0.95),
+    subsample=None,
+    random_state=RANDOM_STATE,
+    n_jobs=-1,
+    ax=axes.ravel(),
+    line_kw={"color": "#2B5B84", "linewidth": 2.0},
+)
+
+for idx, ax in enumerate(axes.ravel()):
+    ax.set_title(top_pdp_features[idx])
+    if idx % 3 != 0:
+        ax.set_ylabel("")
+    else:
+        ax.set_ylabel("Predicted Quality (PDP)")
+
+fig.suptitle(
+    "Overall Partial Dependence of Predicted Quality on Top Features (Test Set)",
+    fontsize=13,
+)
+plt.tight_layout()
+plt.show()
+```
+
+### Red vs. White Partial Dependence Comparison
+
+Computes held-out test-set partial dependence separately for red and white wines across the top four physicochemical features to compare how marginal quality responses differ by `wine_type`.
+
+```{python}
+top_compare_features = top_pdp_features[:4]
+
+fig, axes = plt.subplots(2, 2, figsize=(11, 7.5), sharey=True)
+for ax, feat in zip(axes.ravel(), top_compare_features):
+    for label, wine_key in [("Red", "red"), ("White", "white")]:
+        subset_X = X_test.iloc[test_subsets[label]]
+        pdp_res = partial_dependence(
+            best_rf,
+            subset_X,
+            features=[feat],
+            grid_resolution=50,
+            percentiles=(0.05, 0.95),
+            kind="average",
+        )
+        grid_vals = pdp_res["grid_values"][0]
+        avg_pred = pdp_res["average"][0]
+        ax.plot(
+            grid_vals,
+            avg_pred,
+            color=WINE_PALETTE[wine_key],
+            linewidth=2.2,
+            label=f"{label} Wines",
+        )
+
+    ax.set_xlabel(feat)
+    ax.set_title(f"Partial Dependence: {feat}")
+    ax.legend(title="Wine Type", fontsize=8.5)
+
+for row_idx in range(2):
+    axes[row_idx, 0].set_ylabel("Predicted Quality (PDP)")
+
+fig.suptitle("Held-Out Test Partial Dependence: Red vs. White Wines", fontsize=13)
+plt.tight_layout()
+plt.show()
+```
